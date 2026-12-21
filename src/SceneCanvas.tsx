@@ -102,23 +102,32 @@ function Scene({
 
       <DynamicResScaler />
 
-      <fog attach="fog" args={['#0b0026', 15, 60]} />
+      <fog attach="fog" args={['#0a0b24', 26, 78]} />
 
-      <ambientLight intensity={0.4} color="#332255" />
-      <hemisphereLight intensity={0.5} groundColor="#000022" color="#5533aa" />
+      <ambientLight intensity={0.55} color="#4e5d99" />
+      <hemisphereLight intensity={0.72} groundColor="#141e38" color="#8498e8" />
       <directionalLight
-        position={[10, 20, 10]}
-        intensity={0.8}
-        color="#8888ff"
+        position={[14, 24, 16]}
+        intensity={1.15}
+        color="#c6d6ff"
         castShadow={enableShadows}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-26}
+        shadow-camera-right={26}
+        shadow-camera-top={26}
+        shadow-camera-bottom={-26}
+        shadow-camera-near={1}
+        shadow-camera-far={70}
+        shadow-bias={-0.0005}
       />
+      <directionalLight position={[-16, 14, 18]} intensity={0.48} color="#8ea8ff" />
 
       <spotLight
         position={[-20, 30, -20]}
-        intensity={4}
-        color="#00ffff"
-        angle={0.8}
-        penumbra={0.5}
+        intensity={3.5}
+        color="#44e0ff"
+        angle={0.85}
+        penumbra={0.6}
         castShadow={enableShadows}
       />
 
@@ -208,7 +217,7 @@ export default function SceneCanvas() {
         // PCF shadows); VSM keeps the soft shadow look this scene was built with.
         shadows="variance"
         dpr={1}
-        camera={{ position: [20, 15, 20], fov: 45 }}
+        camera={{ position: [19, 12.5, 25], fov: 42 }}
         gl={{
           powerPreference: 'high-performance',
           antialias: true,

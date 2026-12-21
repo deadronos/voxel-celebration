@@ -4,7 +4,7 @@ export default function SceneControls() {
   return (
     <OrbitControls
       maxPolarAngle={Math.PI / 2 - 0.1}
-      minDistance={10}
+      minDistance={8}
       maxDistance={60}
       autoRotate
       autoRotateSpeed={0.3}

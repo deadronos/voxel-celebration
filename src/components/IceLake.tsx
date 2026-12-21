@@ -1,6 +1,7 @@
 import { memo, useMemo, type FC } from 'react';
 import { useThree } from '@react-three/fiber';
 import { MeshReflectorMaterial } from '@react-three/drei';
+import { LAKE_CENTER_X, LAKE_CENTER_Z, LAKE_SURFACE_Y } from '@/utils/terrain';
 
 const MIN_REFLECT_RESOLUTION = 256;
 const MAX_REFLECT_RESOLUTION = 512;
@@ -15,20 +16,20 @@ const IceLakeComponent: FC = () => {
   }, [dpr]);
 
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.9, 0]}>
-      <planeGeometry args={[100, 100]} />
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[LAKE_CENTER_X, LAKE_SURFACE_Y, LAKE_CENTER_Z]}>
+      <planeGeometry args={[28, 18]} />
       <MeshReflectorMaterial
-        blur={[200, 60]}
+        blur={[160, 48]}
         resolution={reflectorResolution}
-        mixBlur={1}
-        mixStrength={30}
-        roughness={0.12}
+        mixBlur={0.9}
+        mixStrength={26}
+        roughness={0.09}
         depthScale={1}
         minDepthThreshold={0.4}
         maxDepthThreshold={1.4}
-        color="#152030"
-        metalness={0.6}
-        mirror={0.9}
+        color="#1a304c"
+        metalness={0.55}
+        mirror={0.88}
       />
     </mesh>
   );

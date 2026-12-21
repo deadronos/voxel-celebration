@@ -1,8 +1,10 @@
-import { useRef, useState, memo, type FC } from 'react';
+import { useMemo, useRef, useState, memo, type FC } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Voxel } from './VoxelUtils';
+import { InstancedVoxels } from './InstancedVoxels';
 import * as THREE from 'three';
 import { COLORS } from '../constants';
+import { buildSkyLanternVoxels } from '@/utils/voxelModels';
+import { getFireworksParticleMaterial } from '@/utils/threeCache';
 
 interface SkyLanternProps {
   position: readonly [number, number, number];
@@ -21,6 +23,9 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
   // Random offsets to ensure lanterns don't move in perfect sync
   const [randomOffset] = useState(Math.random() * 100);
   const speed = 0.5 + Math.random() * 0.5;
+
+  const { solid, emissive } = useMemo(() => buildSkyLanternVoxels(randomColor), [randomColor]);
+  const glowMaterial = useMemo(() => getFireworksParticleMaterial(), []);
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
@@ -65,13 +70,14 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
 
   return (
     <group ref={groupRef} position={position}>
-      {/* Lantern Body - slightly translucent looking via emissive */}
-      <Voxel
-        position={[0, 0, 0]}
-        scale={[0.8, 1.2, 0.8]}
-        color={randomColor}
-        emissive={randomColor}
-        emissiveIntensity={0.6}
+      {/* Bamboo frame & vent rim */}
+      <InstancedVoxels instances={solid} castShadow={false} receiveShadow={false} />
+      {/* Glowing translucent-style paper shell & inner flame core */}
+      <InstancedVoxels
+        instances={emissive}
+        material={glowMaterial}
+        castShadow={false}
+        receiveShadow={false}
       />
 
       {/* Light Source inside */}

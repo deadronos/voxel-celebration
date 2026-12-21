@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import type { Vector3 } from 'three';
 
-import { Ground, Tree, StreetLight, Bush } from './components/Environment';
+import { Ground, Tree, StreetLight, Bush, VillageDetails } from './components/Environment';
 import { IceLake } from './components/IceLake';
 import House from './components/House';
 import { LaunchPad } from './components/LaunchPad';
@@ -31,13 +31,18 @@ const STREET_LIGHTS: ReadonlyArray<readonly [number, number, number]> = [
   [0, 0, -5],
 ];
 
-const TREES: ReadonlyArray<readonly [number, number, number]> = [
-  [-5, 0, 5],
-  [5, 0, 5],
-  [-5, 0, -5],
-  [5, 0, -5],
-  [-12, 0, 0],
-  [12, 0, 0],
+const TREES: ReadonlyArray<
+  Readonly<{
+    position: readonly [number, number, number];
+    festive?: boolean;
+  }>
+> = [
+  { position: [-5, 0, 5], festive: true },
+  { position: [5, 0, 5], festive: true },
+  { position: [-5, 0, -5], festive: true },
+  { position: [5, 0, -5], festive: true },
+  { position: [-12, 0, 0] },
+  { position: [12, 0, 0] },
 ];
 
 const LAUNCH_PADS: ReadonlyArray<readonly [number, number, number]> = [
@@ -65,6 +70,7 @@ function SceneWorldComponent({ onShootRocket }: SceneWorldProps) {
     <group position={[0, -2, 0]}>
       <Ground />
       <IceLake />
+      <VillageDetails />
 
       {HOUSES.map((house) => (
         <House
@@ -82,8 +88,8 @@ function SceneWorldComponent({ onShootRocket }: SceneWorldProps) {
         <StreetLight key={pos.join(',')} position={pos} />
       ))}
 
-      {TREES.map((pos) => (
-        <Tree key={pos.join(',')} position={pos} />
+      {TREES.map((tree) => (
+        <Tree key={tree.position.join(',')} position={tree.position} festive={tree.festive} />
       ))}
 
       {LAUNCH_PADS.map((pos) => (

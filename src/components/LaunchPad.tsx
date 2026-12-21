@@ -1,8 +1,9 @@
-import { type FC, useState } from 'react';
+import { useMemo, type FC, useState } from 'react';
 import * as THREE from 'three';
 import { VoxelModel } from './VoxelModel';
-import { COLORS } from '../constants';
-import { type VoxelInstance } from './InstancedVoxels';
+import { InstancedVoxels } from './InstancedVoxels';
+import { getVoxelMaterial } from '@/utils/threeCache';
+import { buildLaunchPadVoxels } from '@/utils/voxelModels';
 
 interface LaunchPadProps {
   position: readonly [number, number, number];
@@ -15,40 +16,44 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
   const [hovered, setHovered] = useState(false);
   const [x, y, z] = position;
 
-  const voxels: VoxelInstance[] = [
-    // Base platform
-    { position: [0, 0, 0] as const, scale: [3, 0.4, 3] as const, color: '#444444' },
-    { position: [0, 0.3, 0] as const, scale: [2.2, 0.2, 2.2] as const, color: '#666666' },
-    // Launch tube
-    { position: [0, 0.8, 0] as const, scale: [1, 1, 1] as const, color: COLORS.stone },
-    // Top glow ring
-    {
-      position: [0, 1.35, 0] as const,
-      scale: [1.1, 0.1, 1.1] as const,
-      color: hovered ? '#00ffff' : '#333333',
-    },
-  ];
+  const { solid, emissive } = useMemo(() => buildLaunchPadVoxels(hovered), [hovered]);
+
+  const beaconMaterial = getVoxelMaterial({
+    emissive: hovered ? '#00ffff' : '#ffaa33',
+    emissiveIntensity: hovered ? 2.2 : 1.1,
+    toneMapped: false,
+  });
 
   return (
     <group position={[x, y, z]}>
       <VoxelModel
-        instances={voxels}
+        instances={solid}
         onPointerOver={() => setHovered(true)}
         onPointerOut={() => setHovered(false)}
         onClick={(e) => {
           e.stopPropagation();
           const color = MEGA_COLORS[Math.floor(Math.random() * MEGA_COLORS.length)];
           // Launch from the tube position
-          onShootMega(new THREE.Vector3(x, y + 1.5, z), color);
+          onShootMega(new THREE.Vector3(x, y + 1.8, z), color);
         }}
-      />
+      >
+        {emissive.length > 0 ? (
+          <InstancedVoxels
+            instances={emissive}
+            material={beaconMaterial}
+            castShadow={false}
+            receiveShadow={false}
+          />
+        ) : null}
+      </VoxelModel>
 
       {/* Platform beacon light */}
       <pointLight
-        position={[0, 0.5, 0]}
+        position={[0, 1.4, 0]}
         intensity={hovered ? 5 : 2}
-        distance={5}
+        distance={6}
         color={hovered ? '#00ffff' : '#ffaa00'}
+        decay={2}
       />
     </group>
   );

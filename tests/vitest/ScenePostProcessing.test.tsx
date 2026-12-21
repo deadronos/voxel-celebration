@@ -30,9 +30,9 @@ describe('ScenePostProcessing', () => {
     render(<ScenePostProcessing />);
 
     expect(lastComposerProps?.enableNormalPass).toBe(false);
-    expect(lastBloomProps?.luminanceThreshold).toBe(0.8);
-    expect(lastBloomProps?.intensity).toBe(1.8);
-    expect(lastBloomProps?.radius).toBe(0.5);
+    expect(lastBloomProps?.luminanceThreshold).toBe(0.88);
+    expect(lastBloomProps?.intensity).toBe(1.35);
+    expect(lastBloomProps?.radius).toBe(0.45);
     expect(lastBloomProps?.mipmapBlur).toBe(true);
   });
 });

@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest';
+import { VOXEL_SIZE } from '@/constants';
+import {
+  LAKE_CENTER_X,
+  LAKE_CENTER_Z,
+  LAKE_SURFACE_Y,
+  getTerrainHeight,
+  isInsideLake,
+  isOnVillagePath,
+} from '@/utils/terrain';
+import {
+  buildBushVoxels,
+  buildGroundVoxels,
+  buildHouseVoxels,
+  buildLaunchPadVoxels,
+  buildSkyLanternVoxels,
+  buildStreetLightVoxels,
+  buildTreeVoxels,
+  buildVillageDetailsVoxels,
+} from '@/utils/voxelModels';
+
+describe('terrain', () => {
+  it('carves the lake basin cleanly below LAKE_SURFACE_Y', () => {
+    expect(isInsideLake(LAKE_CENTER_X, LAKE_CENTER_Z)).toBe(true);
+    expect(getTerrainHeight(LAKE_CENTER_X, LAKE_CENTER_Z)).toBeLessThan(LAKE_SURFACE_Y);
+  });
+
+  it('keeps house pads and central village square flat at y = 0', () => {
+    expect(isOnVillagePath(0, 0)).toBe(true);
+    expect(getTerrainHeight(0, 0)).toBe(0);
+    expect(getTerrainHeight(-8, -8)).toBe(0);
+    expect(getTerrainHeight(8, 8)).toBe(0);
+    expect(getTerrainHeight(0, -12)).toBe(0);
+  });
+
+  it('raises terraced hills outside the village plateau', () => {
+    expect(getTerrainHeight(26, -24)).toBeGreaterThan(0);
+  });
+});
+
+describe('voxelModels', () => {
+  it('builds houses at VOXEL_SIZE with lit windows as emissive instances', () => {
+    const lit = buildHouseVoxels({
+      width: 4,
+      height: 3,
+      depth: 4,
+      litWindows: [true, false, true],
+      seed: 101,
+    });
+    const dark = buildHouseVoxels({
+      width: 4,
+      height: 3,
+      depth: 4,
+      litWindows: [false, false, false],
+      seed: 101,
+    });
+
+    expect(lit.solid.length).toBeGreaterThan(400);
+    expect(lit.solid[0].scale).toEqual([VOXEL_SIZE, VOXEL_SIZE, VOXEL_SIZE]);
+    expect(lit.emissive.length).toBeGreaterThan(dark.emissive.length);
+  });
+
+  it('builds trees, bushes, street lights, launch pads, sky lanterns, ground, and village details', () => {
+    const tree = buildTreeVoxels({ seed: 7, festive: true });
+    expect(tree.solid.length).toBeGreaterThan(80);
+    expect(tree.emissive.length).toBeGreaterThan(0);
+
+    const bush = buildBushVoxels(21);
+    expect(bush.solid.length).toBeGreaterThan(30);
+
+    const lamp = buildStreetLightVoxels();
+    expect(lamp.solid.length).toBeGreaterThan(20);
+    expect(lamp.emissive.length).toBe(3);
+
+    const padIdle = buildLaunchPadVoxels(false);
+    const padHover = buildLaunchPadVoxels(true);
+    expect(padIdle.solid.length).toBeGreaterThan(80);
+    expect(padHover.emissive[0].color).toBe('#00ffff');
+
+    const lantern = buildSkyLanternVoxels('#ff8800');
+    expect(lantern.solid.length).toBeGreaterThan(10);
+    expect(lantern.emissive.length).toBeGreaterThan(10);
+
+    const ground = buildGroundVoxels();
+    expect(ground.solid.length).toBeGreaterThan(5000);
+
+    const details = buildVillageDetailsVoxels();
+    expect(details.solid.length).toBeGreaterThan(500);
+    expect(details.emissive.length).toBe(2);
+
+    // Regression check: no perimeter pine/detail voxel clips into any launch pad
+    const launchPads: ReadonlyArray<readonly [number, number]> = [
+      [-15, -15],
+      [15, -15],
+      [-15, 15],
+      [15, 15],
+    ];
+    for (const [px, pz] of launchPads) {
+      const clipping = details.solid.some(
+        (v) => Math.hypot(v.position[0] - px, v.position[2] - pz) < 2.1
+      );
+      expect(clipping).toBe(false);
+    }
+  });
+});

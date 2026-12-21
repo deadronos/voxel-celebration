@@ -2,6 +2,7 @@
 
 **What works (current state):**
 
+- Finer-grained voxel visual rework (issue #43, branch `feat/visual-voxel-rework`): `VOXEL_SIZE = 0.25` discrete voxel models with hidden-voxel culling and crevice AO, carved foreground ice lake with wooden pier and snowmen, cobblestone paths, crisp rotated-square snowfall, scaled-down true-color firework bursts, and tuned lighting/bloom/2048 VSM shadows. Visually verified in browser with zero console errors.
 - The site ships a voxel rocket favicon (`public/favicon.svg` + PNG fallbacks + `site.webmanifest`); the previously dangling `/vite.svg` reference that 404'd on the deployed Pages site is gone, and `tests/vitest/indexHtmlAssets.test.ts` guards asset references in `index.html` and the manifest.
 - Dependencies refreshed to their 2026-10-17 latest (TASK015): Vitest 5.0.5, three 0.186.1, fiber 9.8.2, drei 10.7.9, postprocessing 3.2.0, react 19.3.1, vite 8.3.4, jsdom 30.1.3, prettier 3.9.10, playwright 1.64.1. The runtime baseline is now Node 24 LTS (`engines.node >=24.15.0`, CI + deploy on Node 24, `@types/node` ^24). `npm audit` reports 0 vulnerabilities, `npm ci` reproduces the tree, and the full validation suite plus a real-browser smoke test pass with no source changes required.
 - Fireworks explosions (and trails) now render correctly in Safari/WebKit

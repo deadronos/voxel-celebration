@@ -2,6 +2,14 @@
 
 ## Current focus
 
+- Finer-grained voxel visual rework shipped on `feat/visual-voxel-rework` (issue #43):
+  introduced `VOXEL_SIZE = 0.25` and `TERRAIN_STEP = 0.5`, deterministic `VoxelGrid`
+  builder with hidden-voxel culling and crevice AO (`src/utils/voxelBuilder.ts`),
+  seeded terrain + foreground frozen lake basin (`src/utils/terrain.ts`), and discrete
+  voxel builders (`src/utils/voxelModels.ts`) for cottages, conifers, bushes, Victorian
+  street lights, octagonal launch pads, multi-voxel sky lanterns, wooden pier, snowmen,
+  fence, and perimeter alpine pines. Visually verified and refined in browser (zero
+  console errors, pad/tree clearance, clean glowing windows, balanced firework bloom).
 - Voxel rocket favicon shipped (TASK016): the dangling `/vite.svg` reference that 404'd on the
   deployed site is replaced by a purpose-built icon set in `public/`, and a new regression test
   asserts that every asset reference in `index.html` actually resolves. See
