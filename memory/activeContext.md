@@ -2,6 +2,15 @@
 
 ## Current focus
 
+- Dependency refresh done (`chore/upgrade-dependencies-2026-12`): upgraded runtime and dev
+  packages (`three` 0.187.0, `postprocessing` 6.39.6, `@react-three/postprocessing` 3.2.2,
+  `vite` 8.4.5, `vitest`/`@vitest/coverage-v8` 5.1.2, `jsdom` 31.3.0,
+  `@testing-library/jest-dom` 8.0.0, `@playwright/test` 1.66.1, `@typescript-eslint/*` 8.77.0,
+  `@vitejs/plugin-react` 6.3.1, `prettier` 3.10.3, `tailwindcss`/`@tailwindcss/vite` 4.3.5,
+  `eslint-config-prettier` 10.2.0, `@types/node` 24.19.5) and cleared all 11 npm audit
+  vulnerabilities (0 remaining). Held versions: `eslint` 9.39.5 (`eslint-plugin-react` /
+  `eslint-plugin-jsx-a11y`), `typescript` 6.0.3 (`@typescript-eslint` <6.1.0), `three` 0.187.0
+  (`postprocessing` 6.39.6 caps at <0.188.0), `@types/node` ^24 (matches Node 24 LTS baseline).
 - Finer-grained voxel visual rework shipped on `feat/visual-voxel-rework` (issue #43):
   introduced `VOXEL_SIZE = 0.25` and `TERRAIN_STEP = 0.5`, deterministic `VoxelGrid`
   builder with hidden-voxel culling and crevice AO (`src/utils/voxelBuilder.ts`),
