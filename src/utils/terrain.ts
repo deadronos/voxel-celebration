@@ -1,4 +1,5 @@
 import { fbm2D } from './voxelBuilder';
+import { DEFAULT_VILLAGE_LAYOUT, type VillageLayout } from './villageLayout';
 
 export const LAKE_CENTER_X = 0;
 export const LAKE_CENTER_Z = 16.5;
@@ -6,22 +7,7 @@ export const LAKE_RADIUS_X = 9.2;
 export const LAKE_RADIUS_Z = 4.9;
 export const LAKE_SURFACE_Y = -0.32;
 
-const VILLAGE_PLATEAU_RADIUS = 17.5;
-
-const HOUSE_PADS: ReadonlyArray<readonly [number, number, number]> = [
-  [-8, -8, 4.4],
-  [8, -8, 4.6],
-  [-8, 8, 3.8],
-  [8, 8, 4.8],
-  [0, -12, 4.0],
-];
-
-const LAUNCH_PAD_LOCATIONS: ReadonlyArray<readonly [number, number, number]> = [
-  [-15, -15, 2.8],
-  [15, -15, 2.8],
-  [-15, 15, 2.8],
-  [15, 15, 2.8],
-];
+const VILLAGE_PLATEAU_RADIUS = 17.8;
 
 /**
  * Signed distance ratio to the organic frozen lake shoreline.
@@ -44,32 +30,81 @@ export function isOnLakeShore(x: number, z: number): boolean {
 }
 
 /**
- * Distance to the cobblestone village plaza and radiating walkways.
+ * Distance from point (px, pz) to a gently winding curved segment (ax, az) -> (bx, bz).
  */
-export function isOnVillagePath(x: number, z: number): boolean {
-  const r = Math.hypot(x, z);
-  // Central cobblestone square
-  if (r < 2.65) return true;
+function distToWindingPath(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  curveAmount: number
+): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 1e-4) return Math.hypot(px - ax, pz - az);
 
-  // Main cross paths (x ≈ 0 or z ≈ 0) connecting square, street lights, and pier
-  if (Math.abs(x) < 1.15 && z > -10.5 && z < 11.8) return true;
-  if (Math.abs(z) < 1.15 && Math.abs(x) < 11.2) return true;
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  const len = Math.sqrt(lenSq);
+  // Perpendicular gentle S/arc curve that vanishes cleanly at both endpoints
+  const nx = -abz / len;
+  const nz = abx / len;
+  const offset = Math.sin(t * Math.PI) * curveAmount;
+  const cx = ax + abx * t + nx * offset;
+  const cz = az + abz * t + nz * offset;
+  return Math.hypot(px - cx, pz - cz);
+}
 
-  // Diagonal stepping paths to the four corner cottages
-  const d1 = Math.abs(x - z) * Math.SQRT1_2;
-  const d2 = Math.abs(x + z) * Math.SQRT1_2;
-  if (r >= 2.2 && r <= 9.8 && (d1 < 0.85 || d2 < 0.85)) return true;
+/**
+ * Returns true if (x, z) lies on the organic village plaza or one of the curved
+ * cobblestone footpaths connecting the square to each cottage and the lake pier.
+ */
+export function isOnVillagePath(
+  x: number,
+  z: number,
+  layout: VillageLayout = DEFAULT_VILLAGE_LAYOUT
+): boolean {
+  const [sx, sz] = layout.squareCenter;
+  const r = Math.hypot(x - sx, z - sz);
+
+  // Slightly organic cobblestone village square
+  const squareWobble = (fbm2D(x * 0.45, z * 0.45, 2, 307) - 0.5) * 0.7;
+  if (r < 2.55 + squareWobble) return true;
+
+  // Gently curving walkway down to the wooden pier
+  if (distToWindingPath(x, z, sx, sz, layout.pierX, 11.4, 0.75) < 0.92) {
+    return true;
+  }
+
+  // Curved stepping paths radiating from the square toward each cottage's entrance side
+  for (let i = 0; i < layout.houses.length; i++) {
+    const house = layout.houses[i];
+    const [hx, , hz] = house.position;
+    const doorOffset = Math.max(house.width, house.depth) * 0.45;
+    const targetX = hx + Math.sin(house.rotation) * doorOffset;
+    const targetZ = hz + Math.cos(house.rotation) * doorOffset;
+    const curve = i % 2 === 0 ? 0.85 : -0.85;
+    if (distToWindingPath(x, z, sx, sz, targetX, targetZ, curve) < 0.78) {
+      return true;
+    }
+  }
 
   return false;
 }
 
 /**
  * Deterministic terrain surface height (top of ground block) in world units.
- * Keeps the village plateau, house footprints, and launch pads level at y = 0
+ * Keeps the village plateau, randomized house footprints, and launch pads level at y = 0
  * while carving the frozen lake basin below LAKE_SURFACE_Y and raising gentle
  * snowy hills around the perimeter.
  */
-export function getTerrainHeight(x: number, z: number): number {
+export function getTerrainHeight(
+  x: number,
+  z: number,
+  layout: VillageLayout = DEFAULT_VILLAGE_LAYOUT
+): number {
   // Keep lake basin below the reflective ice sheet
   const lakeDist = getLakeDistance(x, z);
   if (lakeDist < 1.0) {
@@ -82,18 +117,22 @@ export function getTerrainHeight(x: number, z: number): number {
     return 0;
   }
 
-  // Keep house pads and launch pads dead level at y = 0
-  for (let i = 0; i < HOUSE_PADS.length; i++) {
-    const [px, pz, pr] = HOUSE_PADS[i];
-    if (Math.hypot(x - px, z - pz) < pr) return 0;
+  // Keep randomized house pads and launch pads dead level at y = 0
+  for (let i = 0; i < layout.houses.length; i++) {
+    const house = layout.houses[i];
+    if (Math.hypot(x - house.position[0], z - house.position[2]) < house.padRadius) {
+      return 0;
+    }
   }
-  for (let i = 0; i < LAUNCH_PAD_LOCATIONS.length; i++) {
-    const [px, pz, pr] = LAUNCH_PAD_LOCATIONS[i];
-    if (Math.hypot(x - px, z - pz) < pr) return 0;
+  for (let i = 0; i < layout.launchPads.length; i++) {
+    const pad = layout.launchPads[i];
+    if (Math.hypot(x - pad[0], z - pad[2]) < 2.8) {
+      return 0;
+    }
   }
 
-  // Keep walkways & center square flat
-  if (isOnVillagePath(x, z)) return 0;
+  // Keep curved walkways & center square flat
+  if (isOnVillagePath(x, z, layout)) return 0;
 
   const r = Math.hypot(x, z);
   // Subtle snow ripples inside the village plateau

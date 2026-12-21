@@ -9,6 +9,7 @@ import {
   buildTreeVoxels,
   buildVillageDetailsVoxels,
 } from '@/utils/voxelModels';
+import { DEFAULT_VILLAGE_LAYOUT, type VillageLayout } from '@/utils/villageLayout';
 
 function positionSeed(position: readonly [number, number, number], offset: number): number {
   const [x, y, z] = position;
@@ -70,8 +71,8 @@ const StreetLightComponent: FC<{ position: readonly [number, number, number] }> 
 export const StreetLight = memo(StreetLightComponent);
 StreetLight.displayName = 'StreetLight';
 
-const GroundComponent: FC = () => {
-  const { solid } = useMemo(() => buildGroundVoxels(), []);
+const GroundComponent: FC<{ layout?: VillageLayout }> = ({ layout = DEFAULT_VILLAGE_LAYOUT }) => {
+  const { solid } = useMemo(() => buildGroundVoxels(layout), [layout]);
   return <VoxelModel instances={solid} />;
 };
 
@@ -88,8 +89,10 @@ const BushComponent: FC<{ position: readonly [number, number, number] }> = ({ po
 export const Bush = memo(BushComponent);
 Bush.displayName = 'Bush';
 
-const VillageDetailsComponent: FC = () => {
-  const { solid, emissive } = useMemo(() => buildVillageDetailsVoxels(), []);
+const VillageDetailsComponent: FC<{ layout?: VillageLayout }> = ({
+  layout = DEFAULT_VILLAGE_LAYOUT,
+}) => {
+  const { solid, emissive } = useMemo(() => buildVillageDetailsVoxels(layout), [layout]);
 
   const lanternMaterial = useMemo(() => getFireworksParticleMaterial(), []);
 

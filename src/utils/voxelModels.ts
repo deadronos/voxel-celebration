@@ -18,6 +18,7 @@ import {
   isOnLakeShore,
   isOnVillagePath,
 } from './terrain';
+import { DEFAULT_VILLAGE_LAYOUT, type VillageLayout } from './villageLayout';
 
 const INV_VOXEL = Math.round(1 / VOXEL_SIZE); // 4 voxels per world unit
 
@@ -658,7 +659,9 @@ export function buildSkyLanternVoxels(baseColor: string): VoxelBuildResult {
  * Builds the finely terraced winter terrain with frozen lake basin, rocky shoreline,
  * cobblestone village square & walkways, snow drifts, and perimeter alpine hills.
  */
-export function buildGroundVoxels(): VoxelBuildResult {
+export function buildGroundVoxels(
+  layout: VillageLayout = DEFAULT_VILLAGE_LAYOUT
+): VoxelBuildResult {
   const grid = new VoxelGrid();
   const halfExtent = 24;
   const invStep = Math.round(1 / TERRAIN_STEP); // 2 cells per world unit
@@ -668,7 +671,7 @@ export function buildGroundVoxels(): VoxelBuildResult {
       const wx = ix * TERRAIN_STEP;
       const wz = iz * TERRAIN_STEP;
 
-      const surfaceY = getTerrainHeight(wx, wz);
+      const surfaceY = getTerrainHeight(wx, wz, layout);
       const topIy = Math.round(surfaceY / VOXEL_SIZE);
 
       let color: string;
@@ -677,7 +680,7 @@ export function buildGroundVoxels(): VoxelBuildResult {
       if (isInsideLake(wx, wz)) {
         // Dark teal-navy frozen basin bed underneath the reflective ice plane
         color = shadeColor(COLORS.lakeBed, 0.88 + n * 0.28);
-      } else if (isOnVillagePath(wx, wz)) {
+      } else if (isOnVillagePath(wx, wz, layout)) {
         // Cobblestone plaza and pathways with subtle snow dusting along edges
         const isCobble = n > 0.14;
         color = isCobble
@@ -702,10 +705,10 @@ export function buildGroundVoxels(): VoxelBuildResult {
 
       // Fill skirts down a few steps so height transitions look solid (never floating tiles)
       const neighborHeights = [
-        getTerrainHeight(wx + TERRAIN_STEP, wz),
-        getTerrainHeight(wx - TERRAIN_STEP, wz),
-        getTerrainHeight(wx, wz + TERRAIN_STEP),
-        getTerrainHeight(wx, wz - TERRAIN_STEP),
+        getTerrainHeight(wx + TERRAIN_STEP, wz, layout),
+        getTerrainHeight(wx - TERRAIN_STEP, wz, layout),
+        getTerrainHeight(wx, wz + TERRAIN_STEP, layout),
+        getTerrainHeight(wx, wz - TERRAIN_STEP, layout),
       ];
       const minNeighbor = Math.min(...neighborHeights);
       const minIy = Math.round(minNeighbor / VOXEL_SIZE);
@@ -746,37 +749,40 @@ export function buildGroundVoxels(): VoxelBuildResult {
  * - Shoreline boulders & timber fence segments along the lakefront
  * - A ring of perimeter alpine pine silhouettes framing the village hills
  */
-export function buildVillageDetailsVoxels(): VoxelBuildResult {
-  const rng = createRng(2026);
+export function buildVillageDetailsVoxels(
+  layout: VillageLayout = DEFAULT_VILLAGE_LAYOUT
+): VoxelBuildResult {
+  const rng = createRng(layout.seed ^ 0x51a7);
   const grid = new VoxelGrid();
 
-  // 1) Wooden pier extending south from the central path onto the frozen lake
+  // 1) Wooden pier extending south from the winding lake path onto the frozen lake
+  const pierCenterX = toGrid(layout.pierX);
   const pierZStart = toGrid(11.0);
   const pierZEnd = toGrid(14.5);
   for (let z = pierZStart; z <= pierZEnd; z++) {
-    for (let x = -3; x <= 3; x++) {
+    for (let dx = -3; dx <= 3; dx++) {
       const plank = z % 2 === 0 ? COLORS.woodPlanks[0] : COLORS.woodPlanks[2];
-      grid.set(x, 0, z, jitterColor(plank, 0.06, rng));
+      grid.set(pierCenterX + dx, 0, z, jitterColor(plank, 0.06, rng));
     }
     // Pilings into the ice at intervals
     if (z === pierZStart || z === pierZEnd || z === Math.round((pierZStart + pierZEnd) / 2)) {
       for (let py = -3; py <= 2; py++) {
-        grid.set(-4, py, z, jitterColor(COLORS.woodDark, 0.05, rng));
-        grid.set(4, py, z, jitterColor(COLORS.woodDark, 0.05, rng));
+        grid.set(pierCenterX - 4, py, z, jitterColor(COLORS.woodDark, 0.05, rng));
+        grid.set(pierCenterX + 4, py, z, jitterColor(COLORS.woodDark, 0.05, rng));
       }
     }
   }
   // Pier end warm lantern bollards
-  grid.set(-4, 3, pierZEnd, '#ffe082', true);
-  grid.set(4, 3, pierZEnd, '#ffe082', true);
-  grid.set(-4, 4, pierZEnd, COLORS.iron);
-  grid.set(4, 4, pierZEnd, COLORS.iron);
+  grid.set(pierCenterX - 4, 3, pierZEnd, '#ffe082', true);
+  grid.set(pierCenterX + 4, 3, pierZEnd, '#ffe082', true);
+  grid.set(pierCenterX - 4, 4, pierZEnd, COLORS.iron);
+  grid.set(pierCenterX + 4, 4, pierZEnd, COLORS.iron);
 
   // 2) Helper to stamp a charming classic voxel snowman grounded at (wx, wz)
   const addSnowman = (wx: number, wz: number, facingZ: 1 | -1) => {
     const cx = toGrid(wx);
     const cz = toGrid(wz);
-    const baseY = toGrid(getTerrainHeight(wx, wz));
+    const baseY = toGrid(getTerrainHeight(wx, wz, layout));
     // Rounded wide base snowball (y = 0..1)
     for (let x = -1; x <= 1; x++) {
       for (let z = -1; z <= 1; z++) {
@@ -811,18 +817,20 @@ export function buildVillageDetailsVoxels(): VoxelBuildResult {
     grid.set(cx, baseY + 6, cz, '#222630');
   };
 
-  addSnowman(-3.2, 10.6, 1);
-  addSnowman(3.6, 10.2, 1);
+  const snowmanLeftX = layout.pierX - 3.2 - rng() * 1.1;
+  const snowmanRightX = layout.pierX + 3.2 + rng() * 1.1;
+  addSnowman(snowmanLeftX, 10.5, 1);
+  addSnowman(snowmanRightX, 10.3, 1);
 
   // 3) Scattered shoreline boulders around the lake edge
   const boulderAngles = [0.25, 0.85, 1.35, 2.0, 2.65, 3.4, 4.1, 5.2, 5.8];
   for (let i = 0; i < boulderAngles.length; i++) {
-    const a = boulderAngles[i];
+    const a = boulderAngles[i] + (rng() - 0.5) * 0.2;
     const bx = LAKE_CENTER_X + Math.cos(a) * 9.8;
     const bz = LAKE_CENTER_Z + Math.sin(a) * 5.2;
     const gx = toGrid(bx);
     const gz = toGrid(bz);
-    const gy = toGrid(getTerrainHeight(bx, bz));
+    const gy = toGrid(getTerrainHeight(bx, bz, layout));
     grid.set(gx, gy, gz, jitterColor(COLORS.stonePalette[2], 0.08, rng));
     grid.set(gx + 1, gy, gz, jitterColor(COLORS.stonePalette[1], 0.08, rng));
     grid.set(gx, gy, gz + 1, jitterColor(COLORS.stonePalette[0], 0.08, rng));
@@ -831,11 +839,11 @@ export function buildVillageDetailsVoxels(): VoxelBuildResult {
 
   // 4) Low rustic wooden fence flanking the village side of the pond
   for (let fx = -7.5; fx <= 7.5; fx += 0.25) {
-    if (Math.abs(fx) < 1.6) continue; // Gap for pier
+    if (Math.abs(fx - layout.pierX) < 1.6) continue; // Gap for pier
     const fz = 11.4 + Math.sin(fx * 0.35) * 0.35;
     const gx = toGrid(fx);
     const gz = toGrid(fz);
-    const gy = toGrid(getTerrainHeight(fx, fz));
+    const gy = toGrid(getTerrainHeight(fx, fz, layout));
     const isPost = Math.abs(Math.round(fx * 4)) % 6 === 0;
     if (isPost) {
       grid.set(gx, gy, gz, COLORS.woodDark);
@@ -847,28 +855,29 @@ export function buildVillageDetailsVoxels(): VoxelBuildResult {
   }
 
   // 5) Distant perimeter alpine pine forest framing the diorama hills
-  const padKeepout: ReadonlyArray<readonly [number, number]> = [
-    [-15, -15],
-    [15, -15],
-    [-15, 15],
-    [15, 15],
-  ];
-  const ringCount = 26;
+  const ringCount = 28;
   for (let i = 0; i < ringCount; i++) {
-    const angle = (i / ringCount) * Math.PI * 2 + (rng() - 0.5) * 0.14;
-    const radius = 19.5 + rng() * 3.8;
+    const angle = (i / ringCount) * Math.PI * 2 + (rng() - 0.5) * 0.16;
+    const radius = 19.6 + rng() * 3.8;
     const tx = Math.cos(angle) * radius;
     const tz = Math.sin(angle) * radius;
 
     // Leave front lake vista slightly open for an unobstructed diorama camera view
     if (tz > 14 && Math.abs(tx) < 10) continue;
 
-    // Never clip perimeter pines into any firework launch pad or nearby cottage
-    if (padKeepout.some(([px, pz]) => Math.hypot(tx - px, tz - pz) < 4.8)) continue;
+    // Never clip perimeter pines into any randomized launch pad or cottage
+    if (layout.launchPads.some((p) => Math.hypot(tx - p[0], tz - p[2]) < 4.8)) continue;
+    if (
+      layout.houses.some(
+        (h) => Math.hypot(tx - h.position[0], tz - h.position[2]) < h.padRadius + 2.4
+      )
+    ) {
+      continue;
+    }
 
     const gx = toGrid(tx);
     const gz = toGrid(tz);
-    const gy = toGrid(getTerrainHeight(tx, tz));
+    const gy = toGrid(getTerrainHeight(tx, tz, layout));
     const treeH = 14 + Math.floor(rng() * 11);
     const trunkH = 3 + Math.floor(rng() * 2);
 

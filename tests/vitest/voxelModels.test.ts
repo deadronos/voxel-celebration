@@ -8,6 +8,7 @@ import {
   isInsideLake,
   isOnVillagePath,
 } from '@/utils/terrain';
+import { DEFAULT_VILLAGE_LAYOUT } from '@/utils/villageLayout';
 import {
   buildBushVoxels,
   buildGroundVoxels,
@@ -25,12 +26,19 @@ describe('terrain', () => {
     expect(getTerrainHeight(LAKE_CENTER_X, LAKE_CENTER_Z)).toBeLessThan(LAKE_SURFACE_Y);
   });
 
-  it('keeps house pads and central village square flat at y = 0', () => {
-    expect(isOnVillagePath(0, 0)).toBe(true);
-    expect(getTerrainHeight(0, 0)).toBe(0);
-    expect(getTerrainHeight(-8, -8)).toBe(0);
-    expect(getTerrainHeight(8, 8)).toBe(0);
-    expect(getTerrainHeight(0, -12)).toBe(0);
+  it('keeps house pads, launch pads, and village square flat at y = 0', () => {
+    const [sx, sz] = DEFAULT_VILLAGE_LAYOUT.squareCenter;
+    expect(isOnVillagePath(sx, sz, DEFAULT_VILLAGE_LAYOUT)).toBe(true);
+    expect(getTerrainHeight(sx, sz, DEFAULT_VILLAGE_LAYOUT)).toBe(0);
+
+    for (const house of DEFAULT_VILLAGE_LAYOUT.houses) {
+      expect(getTerrainHeight(house.position[0], house.position[2], DEFAULT_VILLAGE_LAYOUT)).toBe(
+        0
+      );
+    }
+    for (const pad of DEFAULT_VILLAGE_LAYOUT.launchPads) {
+      expect(getTerrainHeight(pad[0], pad[2], DEFAULT_VILLAGE_LAYOUT)).toBe(0);
+    }
   });
 
   it('raises terraced hills outside the village plateau', () => {
@@ -81,21 +89,15 @@ describe('voxelModels', () => {
     expect(lantern.solid.length).toBeGreaterThan(10);
     expect(lantern.emissive.length).toBeGreaterThan(10);
 
-    const ground = buildGroundVoxels();
+    const ground = buildGroundVoxels(DEFAULT_VILLAGE_LAYOUT);
     expect(ground.solid.length).toBeGreaterThan(5000);
 
-    const details = buildVillageDetailsVoxels();
+    const details = buildVillageDetailsVoxels(DEFAULT_VILLAGE_LAYOUT);
     expect(details.solid.length).toBeGreaterThan(500);
     expect(details.emissive.length).toBe(2);
 
     // Regression check: no perimeter pine/detail voxel clips into any launch pad
-    const launchPads: ReadonlyArray<readonly [number, number]> = [
-      [-15, -15],
-      [15, -15],
-      [-15, 15],
-      [15, 15],
-    ];
-    for (const [px, pz] of launchPads) {
+    for (const [px, , pz] of DEFAULT_VILLAGE_LAYOUT.launchPads) {
       const clipping = details.solid.some(
         (v) => Math.hypot(v.position[0] - px, v.position[2] - pz) < 2.1
       );
