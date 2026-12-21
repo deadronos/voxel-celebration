@@ -90,12 +90,12 @@ export const FireworksManager: FC = () => {
 
   const addExplosion = (position: THREE.Vector3, color: string) => {
     const state = particleStateRef.current;
-    const count = Math.floor(60 + Math.random() * 40);
+    const count = Math.floor(90 + Math.random() * 50);
     const baseColor = tempColor.set(color);
     const instColor = new THREE.Color();
 
     let cursor = cursorRef.current;
-    const brightness = 15;
+    const brightness = 4.5;
 
     // Determine explosion shape
     const shapeRoll = Math.random();
@@ -150,7 +150,7 @@ export const FireworksManager: FC = () => {
       state.color[cursor * 3 + 2] = instColor.b * brightness;
 
       state.duration[cursor] = 1.5 + Math.random() * 0.5;
-      state.baseScale[cursor] = 0.25 + Math.random() * 0.25;
+      state.baseScale[cursor] = 0.14 + Math.random() * 0.14;
       // startTime is set when the frame timestamp is known (see useFrame)
       state.startTime[cursor] = -1;
     }
@@ -171,11 +171,11 @@ export const FireworksManager: FC = () => {
     state.velocity[cursor * 3] = (Math.random() - 0.5) * 0.8;
     state.velocity[cursor * 3 + 1] = -1.5;
     state.velocity[cursor * 3 + 2] = (Math.random() - 0.5) * 0.8;
-    state.color[cursor * 3] = baseColor.r * 5.0;
-    state.color[cursor * 3 + 1] = baseColor.g * 5.0;
-    state.color[cursor * 3 + 2] = baseColor.b * 5.0;
+    state.color[cursor * 3] = baseColor.r * 2.2;
+    state.color[cursor * 3 + 1] = baseColor.g * 2.2;
+    state.color[cursor * 3 + 2] = baseColor.b * 2.2;
     state.duration[cursor] = 0.4 + Math.random() * 0.4;
-    state.baseScale[cursor] = 0.1 + Math.random() * 0.1;
+    state.baseScale[cursor] = 0.06 + Math.random() * 0.06;
     state.startTime[cursor] = -1;
 
     cursorRef.current = cursor;
@@ -210,7 +210,7 @@ export const FireworksManager: FC = () => {
 
       // Update Matrix
       tempRocket.position.set(rocket.position.x, newY, rocket.position.z);
-      tempRocket.scale.set(0.4, 0.8, 0.4);
+      tempRocket.scale.set(0.24, 0.56, 0.24);
       tempRocket.updateMatrix();
       rocketMesh.setMatrixAt(i, tempRocket.matrix);
 

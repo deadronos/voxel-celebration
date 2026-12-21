@@ -13,6 +13,7 @@ vi.mock('@/components/InstancedVoxels', () => ({
 
 vi.mock('@/utils/threeCache', () => ({
   getVoxelMaterial: () => ({ kind: 'mockMaterial' }),
+  getFireworksParticleMaterial: () => ({ kind: 'mockEmissiveMaterial' }),
 }));
 
 import House from '@/components/House';

@@ -11,6 +11,7 @@ const vertexShader = `
   attribute float speed;
   attribute float aSize;
   varying float vOpacity;
+  varying float vAngle;
 
   void main() {
     vec3 pos = position;
@@ -31,8 +32,11 @@ const vertexShader = `
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    // Varied point sizes
-    gl_PointSize = aSize * (300.0 / -mvPosition.z);
+    // Crisp fine voxel snowflake size
+    gl_PointSize = clamp(aSize * (280.0 / -mvPosition.z), 1.5, 6.0);
+
+    // Gentle tumble angle per flake
+    vAngle = time * (0.6 + speed * 0.4) + float(gl_VertexID);
 
     // Fade out near bottom
     vOpacity = smoothstep(-2.0, 0.0, pos.y);
@@ -41,14 +45,20 @@ const vertexShader = `
 
 const fragmentShader = `
   varying float vOpacity;
+  varying float vAngle;
 
   void main() {
-    // Circle shape
-    vec2 cxy = 2.0 * gl_PointCoord - 1.0;
-    float r = dot(cxy, cxy);
-    if (r > 1.0) discard;
+    // Crisp rotated square (voxel snowflake) matching the finer voxel world
+    vec2 centered = gl_PointCoord - 0.5;
+    float s = sin(vAngle);
+    float c = cos(vAngle);
+    vec2 rotated = vec2(
+      centered.x * c - centered.y * s,
+      centered.x * s + centered.y * c
+    );
+    if (abs(rotated.x) > 0.36 || abs(rotated.y) > 0.36) discard;
 
-    gl_FragColor = vec4(1.0, 1.0, 1.0, 0.8 * vOpacity);
+    gl_FragColor = vec4(0.92, 0.97, 1.0, 0.82 * vOpacity);
   }
 `;
 
@@ -67,7 +77,7 @@ export const Snowfall: FC = () => {
       pos[i * 3 + 2] = (Math.random() - 0.5) * RANGE;
 
       spd[i] = 0.8 + Math.random() * 1.5;
-      sz[i] = 0.08 + Math.random() * 0.15;
+      sz[i] = 0.07 + Math.random() * 0.13;
     }
     return [pos, spd, sz];
   }, []);

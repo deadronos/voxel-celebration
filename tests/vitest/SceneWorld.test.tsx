@@ -25,6 +25,7 @@ vi.mock('@/components/Environment', () => ({
     bushProps.push(props);
     return <div data-testid="bush" />;
   },
+  VillageDetails: () => <div data-testid="village-details" />,
 }));
 
 vi.mock('@/components/House', () => ({

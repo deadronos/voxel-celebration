@@ -3,7 +3,7 @@ import { Bloom, EffectComposer } from '@react-three/postprocessing';
 export default function ScenePostProcessing() {
   return (
     <EffectComposer enableNormalPass={false}>
-      <Bloom luminanceThreshold={0.8} mipmapBlur intensity={1.8} radius={0.5} />
+      <Bloom luminanceThreshold={0.88} mipmapBlur intensity={1.35} radius={0.45} />
     </EffectComposer>
   );
 }

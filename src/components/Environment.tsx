@@ -1,25 +1,47 @@
 import { useMemo, memo, type FC } from 'react';
-import { InstancedVoxels, type VoxelInstance } from './InstancedVoxels';
+import { InstancedVoxels } from './InstancedVoxels';
 import { VoxelModel } from './VoxelModel';
-import { COLORS } from '../constants';
-import { getVoxelMaterial } from '@/utils/threeCache';
+import { getFireworksParticleMaterial, getVoxelMaterial } from '@/utils/threeCache';
+import {
+  buildBushVoxels,
+  buildGroundVoxels,
+  buildStreetLightVoxels,
+  buildTreeVoxels,
+  buildVillageDetailsVoxels,
+} from '@/utils/voxelModels';
+import { DEFAULT_VILLAGE_LAYOUT, type VillageLayout } from '@/utils/villageLayout';
 
-const TreeComponent: FC<{ position: readonly [number, number, number] }> = ({ position }) => {
-  const instances = useMemo<readonly VoxelInstance[]>(
-    () => [
-      { position: [0, 0, 0], color: COLORS.wood },
-      { position: [0, 1, 0], color: COLORS.wood },
-      { position: [0, 2, 0], color: COLORS.leaves },
-      { position: [1, 2, 0], color: COLORS.leaves },
-      { position: [-1, 2, 0], color: COLORS.leaves },
-      { position: [0, 2, 1], color: COLORS.leaves },
-      { position: [0, 2, -1], color: COLORS.leaves },
-      { position: [0, 3, 0], color: COLORS.leaves },
-    ],
-    []
+function positionSeed(position: readonly [number, number, number], offset: number): number {
+  const [x, y, z] = position;
+  return Math.abs(Math.round(x * 31 + y * 17 + z * 53 + offset)) || offset;
+}
+
+const TreeComponent: FC<{
+  position: readonly [number, number, number];
+  festive?: boolean;
+}> = ({ position, festive = false }) => {
+  const seed = useMemo(() => positionSeed(position, 7), [position]);
+  const heightVoxels = 19 + (seed % 7);
+
+  const { solid, emissive } = useMemo(
+    () => buildTreeVoxels({ seed, heightVoxels, festive }),
+    [festive, heightVoxels, seed]
   );
 
-  return <VoxelModel position={position} instances={instances} />;
+  const fairyMaterial = useMemo(() => getFireworksParticleMaterial(), []);
+
+  return (
+    <VoxelModel position={position} instances={solid}>
+      {emissive.length > 0 ? (
+        <InstancedVoxels
+          instances={emissive}
+          material={fairyMaterial}
+          castShadow={false}
+          receiveShadow={false}
+        />
+      ) : null}
+    </VoxelModel>
+  );
 };
 
 export const Tree = memo(TreeComponent);
@@ -28,27 +50,20 @@ Tree.displayName = 'Tree';
 const StreetLightComponent: FC<{ position: readonly [number, number, number] }> = ({
   position,
 }) => {
-  const poleInstances = useMemo<readonly VoxelInstance[]>(
-    () => [
-      { position: [0, 0, 0], color: COLORS.stone },
-      { position: [0, 1, 0], color: COLORS.stone },
-      { position: [0, 2, 0], color: COLORS.stone },
-      { position: [0, 3, 0], color: COLORS.stone },
-    ],
-    []
-  );
+  const { solid, emissive } = useMemo(() => buildStreetLightVoxels(), []);
 
-  const fixtureInstances = useMemo<readonly VoxelInstance[]>(
-    () => [{ position: [0, 4, 0], color: '#ffffff' }],
-    []
-  );
-  // High intensity for Bloom
+  // Warm lantern glow for Bloom
   const fixtureMaterial = getVoxelMaterial({ emissive: '#fffacd', emissiveIntensity: 0.8 });
 
   return (
-    <VoxelModel position={position} instances={poleInstances}>
-      <InstancedVoxels instances={fixtureInstances} material={fixtureMaterial} />
-      <pointLight position={[0, 5, 0]} intensity={0.8} distance={10} color="#fffacd" decay={2} />
+    <VoxelModel position={position} instances={solid}>
+      <InstancedVoxels
+        instances={emissive}
+        material={fixtureMaterial}
+        castShadow={false}
+        receiveShadow={false}
+      />
+      <pointLight position={[0, 4.1, 0]} intensity={1.6} distance={11} color="#ffdfa0" decay={2} />
     </VoxelModel>
   );
 };
@@ -56,48 +71,44 @@ const StreetLightComponent: FC<{ position: readonly [number, number, number] }> 
 export const StreetLight = memo(StreetLightComponent);
 StreetLight.displayName = 'StreetLight';
 
-const GroundComponent: FC = () => {
-  const instances = useMemo<readonly VoxelInstance[]>(() => {
-    const size = 30;
-    const step = 2;
-    const voxels: VoxelInstance[] = [];
-
-    for (let x = -size; x <= size; x += step) {
-      for (let z = -size; z <= size; z += step) {
-        const isSnow = Math.random() > 0.8;
-        const height = Math.random() > 0.85 ? 1 : 0;
-
-        voxels.push({
-          position: [x, height - 1, z],
-          color: isSnow ? COLORS.snow : COLORS.ground,
-          scale: [2, 2, 2],
-        });
-      }
-    }
-
-    return voxels;
-  }, []);
-
-  return <VoxelModel instances={instances} />;
+const GroundComponent: FC<{ layout?: VillageLayout }> = ({ layout = DEFAULT_VILLAGE_LAYOUT }) => {
+  const { solid } = useMemo(() => buildGroundVoxels(layout), [layout]);
+  return <VoxelModel instances={solid} />;
 };
 
 export const Ground = memo(GroundComponent);
 Ground.displayName = 'Ground';
 
 const BushComponent: FC<{ position: readonly [number, number, number] }> = ({ position }) => {
-  const instances = useMemo<readonly VoxelInstance[]>(
-    () => [
-      { position: [0, 0, 0], color: COLORS.leaves },
-      { position: [0.5, 0, 0], color: COLORS.leaves, scale: [0.8, 0.8, 0.8] },
-      { position: [-0.5, 0, 0], color: COLORS.leaves, scale: [0.8, 0.8, 0.8] },
-      { position: [0, 0, 0.5], color: COLORS.leaves, scale: [0.8, 0.8, 0.8] },
-      { position: [0, 0, -0.5], color: COLORS.leaves, scale: [0.8, 0.8, 0.8] },
-    ],
-    []
-  );
+  const seed = useMemo(() => positionSeed(position, 29), [position]);
+  const { solid } = useMemo(() => buildBushVoxels(seed), [seed]);
 
-  return <VoxelModel position={position} instances={instances} />;
+  return <VoxelModel position={position} instances={solid} />;
 };
 
 export const Bush = memo(BushComponent);
 Bush.displayName = 'Bush';
+
+const VillageDetailsComponent: FC<{ layout?: VillageLayout }> = ({
+  layout = DEFAULT_VILLAGE_LAYOUT,
+}) => {
+  const { solid, emissive } = useMemo(() => buildVillageDetailsVoxels(layout), [layout]);
+
+  const lanternMaterial = useMemo(() => getFireworksParticleMaterial(), []);
+
+  return (
+    <VoxelModel instances={solid}>
+      {emissive.length > 0 ? (
+        <InstancedVoxels
+          instances={emissive}
+          material={lanternMaterial}
+          castShadow={false}
+          receiveShadow={false}
+        />
+      ) : null}
+    </VoxelModel>
+  );
+};
+
+export const VillageDetails = memo(VillageDetailsComponent);
+VillageDetails.displayName = 'VillageDetails';

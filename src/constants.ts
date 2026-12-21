@@ -1,13 +1,30 @@
 export const COLORS = {
   ground: '#1a2b1a', // Dark green
-  snow: '#e0f7fa',
+  snow: '#e6f3fb',
+  snowPalette: ['#dcecf7', '#e6f3fb', '#cfe3f2', '#c2dbee'] as const,
+  snowShadow: '#9dbbd4',
   sky: '#050510',
   windowLit: '#ffeb3b', // Bright yellow
-  windowDark: '#3e2723',
-  wood: '#5d4037',
-  roof: '#b71c1c',
+  windowWarm: ['#ffdf70', '#ffca45', '#ffd54f', '#ffe082'] as const,
+  windowDark: '#2c2233',
+  wood: '#855a3e',
+  woodDark: '#59392a',
+  woodPlanks: ['#8a5d42', '#96674a', '#7c5239', '#9f7052'] as const,
+  plaster: ['#c8bba6', '#bfb29d', '#cfc4b1'] as const,
+  roof: '#9e2629',
+  roofPalette: ['#962427', '#a82b2e', '#861f22', '#b03235'] as const,
+  roofTrim: '#3d241b',
   leaves: '#2e7d32',
+  pinePalette: ['#1c5232', '#23633a', '#297241', '#1f5a35'] as const,
+  bushPalette: ['#236638', '#2b7540', '#1d5730', '#317f46'] as const,
   stone: '#757575',
+  stonePalette: ['#6f7682', '#7e8694', '#606773', '#8c95a3'] as const,
+  cobblePalette: ['#525866', '#616878', '#484d59', '#6e7687'] as const,
+  iron: '#2f3542',
+  ironLight: '#495264',
+  shorelinePalette: ['#39485e', '#455770', '#2f3c4f', '#516682'] as const,
+  lakeBed: '#112138',
+  garlandColors: ['#ffca45', '#ff5252', '#4ade80', '#ff9800'] as const,
   fireworks: [
     '#ff0000', // Red
     '#00ff00', // Green
@@ -26,4 +43,13 @@ export const HOUSE_CONFIG = {
   depth: 4,
 };
 
-export const VOXEL_SIZE = 1;
+/**
+ * Unified fine voxel scale in world units (4 voxels per meter).
+ */
+export const VOXEL_SIZE = 0.25;
+
+/**
+ * Ground terrain horizontal step in world units (2 voxels per meter) for crisp
+ * terraced snowdrifts, shorelines, and cobblestone paths within a tight instance budget.
+ */
+export const TERRAIN_STEP = 0.5;

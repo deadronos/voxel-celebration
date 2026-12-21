@@ -43,10 +43,12 @@ function App() {
   return (
     <div className="w-full h-full relative">
       <div className="absolute top-5 left-0 right-0 z-10 text-center pointer-events-none">
-        <h1 className="text-4xl md:text-6xl font-bold text-white tracking-widest uppercase drop-shadow-[0_0_10px_rgba(255,255,255,0.8)] font-sans">
+        <h1 className="text-4xl md:text-6xl font-bold text-white tracking-widest uppercase drop-shadow-[0_2px_14px_rgba(5,5,16,0.95)] font-sans">
           {greeting}
         </h1>
-        <p className="text-blue-200 mt-2 text-sm tracking-wider opacity-80">Voxel Celebration</p>
+        <p className="text-blue-200 mt-2 text-sm tracking-wider opacity-90 drop-shadow-[0_1px_8px_rgba(5,5,16,0.95)]">
+          Voxel Celebration
+        </p>
       </div>
 
       <Suspense
