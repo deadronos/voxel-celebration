@@ -46,6 +46,17 @@ function range(rng: Rng, min: number, max: number): number {
   return min + rng() * (max - min);
 }
 
+function shuffle<T>(items: readonly T[], rng: Rng): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = copy[i];
+    copy[i] = copy[j];
+    copy[j] = tmp;
+  }
+  return copy;
+}
+
 function pickClearPoint(
   rng: Rng,
   sampler: () => readonly [number, number],
@@ -91,8 +102,8 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
     [-8.5, 6.2],
   ];
 
-  // Slightly shuffle archetypes per seed so heights/shapes move around organically
-  const archetypes = [...HOUSE_ARCHETYPES].sort(() => rng() - 0.5);
+  // Shuffle archetypes with Fisher-Yates so heights/shapes vary identically across JS engines
+  const archetypes = shuffle(HOUSE_ARCHETYPES, rng);
 
   // One house naturally sits in the eastern foreground/midground while staying clear of the lake
   const sectorAngles = [...sectorStarts];
@@ -104,11 +115,11 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
 
   for (let i = 0; i < 5; i++) {
     const spec = archetypes[i];
-    const padRadius = Math.hypot(spec.width, spec.depth) * 0.5 + 1.55;
+    const padRadius = Math.hypot(spec.width, spec.depth) * 0.5 + 0.85;
     const baseAngle = sectorAngles[i] + range(rng, -0.18, 0.18);
 
     const isHouseClear = (x: number, z: number) => {
-      if (Math.hypot(x, z) > 16.0) return false;
+      if (Math.hypot(x, z) > 16.4) return false;
       if (roughLakeDistance(x, z) < 1.48) return false;
       // Keep breathing room behind the wooden shoreline fence and snowmen
       if (Math.abs(x) < 9.0 && z + padRadius > 10.2) return false;
@@ -132,19 +143,34 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
       160
     );
 
+    const findGridClearHouse = (): readonly [number, number] => {
+      for (let r = 6.5; r <= 16.2; r += 0.5) {
+        for (let k = 0; k < 48; k++) {
+          const a = -Math.PI + (k / 48) * Math.PI * 2;
+          const cx = squareCenter[0] + Math.cos(a) * r;
+          const cz = squareCenter[1] + Math.sin(a) * r;
+          if (isHouseClear(cx, cz)) return [cx, cz];
+        }
+      }
+      return fallbackHouses[i];
+    };
+
     const [hx, hz] = Number.isFinite(sectorCandidate[0])
       ? sectorCandidate
-      : pickClearPoint(
-          rng,
-          () => {
-            const a = range(rng, -Math.PI, Math.PI);
-            const r = range(rng, 7.2, 15.2);
-            return [squareCenter[0] + Math.cos(a) * r, squareCenter[1] + Math.sin(a) * r];
-          },
-          isHouseClear,
-          fallbackHouses[i],
-          240
-        );
+      : (() => {
+          const wideCandidate = pickClearPoint(
+            rng,
+            () => {
+              const a = range(rng, -Math.PI, Math.PI);
+              const r = range(rng, 7.0, 15.6);
+              return [squareCenter[0] + Math.cos(a) * r, squareCenter[1] + Math.sin(a) * r];
+            },
+            isHouseClear,
+            [Number.NaN, Number.NaN],
+            260
+          );
+          return Number.isFinite(wideCandidate[0]) ? wideCandidate : findGridClearHouse();
+        })();
 
     // Orient each cottage roughly toward the village square / pond with organic yaw wobble
     const focusX = squareCenter[0] + range(rng, -2.5, 2.5);

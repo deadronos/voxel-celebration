@@ -13,7 +13,16 @@ describe('villageLayout', () => {
   });
 
   it('produces collision-free, grounded village layouts across many seeds', () => {
-    const seeds = [1, 42, 777, 1337, 9999, 20261222, 314159];
+    const seeds = [
+      1,
+      42,
+      777,
+      1337,
+      9999,
+      20261222,
+      314159,
+      ...Array.from({ length: 200 }, (_, idx) => 5000 + idx * 97),
+    ];
 
     for (const seed of seeds) {
       const layout = generateVillageLayout(seed);
