@@ -19,6 +19,20 @@ const GRAVITY = 9.8 * 0.8;
  * dropped the previous GPU-driven custom shader when rendering through the
  * post-processing composer.
  */
+const MAX_EXPLOSION_BRIGHTNESS = 4.5;
+const MIN_EXPLOSION_BRIGHTNESS = 2.6;
+
+/**
+ * Scales HDR explosion brightness by relative luminance so vibrant saturated
+ * bursts keep strong bloom pop while high-luminance / white bursts stay crisp
+ * without blowing out into a washed-out blob over the greeting overlay.
+ */
+export function getExplosionBrightness(color: THREE.Color): number {
+  const luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  const t = THREE.MathUtils.clamp((luminance - 0.55) / 0.45, 0, 1);
+  return THREE.MathUtils.lerp(MAX_EXPLOSION_BRIGHTNESS, MIN_EXPLOSION_BRIGHTNESS, t * t);
+}
+
 const ParticleMaterial = new THREE.MeshBasicMaterial({
   color: 0xffffff,
   toneMapped: false,
@@ -100,7 +114,7 @@ export const FireworksManager: FC = () => {
     const spawnTime = simTimeRef.current;
 
     let cursor = cursorRef.current;
-    const brightness = 4.5;
+    const brightness = getExplosionBrightness(baseColor);
 
     // Determine explosion shape
     const shapeRoll = Math.random();

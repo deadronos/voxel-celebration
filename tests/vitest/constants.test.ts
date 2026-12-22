@@ -8,6 +8,11 @@ describe('constants', () => {
     expect(COLORS.fireworks).toContain('#ff0000');
   });
 
+  it('exposes a warm lantern palette', () => {
+    expect(Array.isArray(COLORS.lanternPalette)).toBe(true);
+    expect(COLORS.lanternPalette.length).toBeGreaterThanOrEqual(4);
+  });
+
   it('exposes house config and voxel size', () => {
     expect(HOUSE_CONFIG.width).toBeGreaterThan(0);
     expect(HOUSE_CONFIG.height).toBeGreaterThan(0);

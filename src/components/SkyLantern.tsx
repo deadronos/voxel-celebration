@@ -11,17 +11,32 @@ interface SkyLanternProps {
   color?: string;
 }
 
+const MIN_Y = -5;
+const FADE_IN_END_Y = 0;
+const FADE_OUT_START_Y = 34;
+const MAX_Y = 40;
+
+export function computeLanternScale(y: number): number {
+  if (y < FADE_IN_END_Y) {
+    return THREE.MathUtils.clamp((y - MIN_Y) / (FADE_IN_END_Y - MIN_Y), 0, 1);
+  }
+  if (y > FADE_OUT_START_Y) {
+    return THREE.MathUtils.clamp((MAX_Y - y) / (MAX_Y - FADE_OUT_START_Y), 0, 1);
+  }
+  return 1;
+}
+
 const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
   const [randomColor] = useState(
-    () => color ?? COLORS.fireworks[Math.floor(Math.random() * COLORS.fireworks.length)]
+    () => color ?? COLORS.lanternPalette[Math.floor(Math.random() * COLORS.lanternPalette.length)]
   );
   const groupRef = useRef<THREE.Group>(null);
   // Store initial X/Z to drift around them
-  const [initialPos] = useState(new THREE.Vector3(...position));
+  const [initialPos] = useState(() => new THREE.Vector3(...position));
 
-  // Random offsets to ensure lanterns don't move in perfect sync
-  const [randomOffset] = useState(Math.random() * 100);
-  const speed = 0.5 + Math.random() * 0.5;
+  // Random offsets and ascent speed memoized per lantern instance
+  const [randomOffset] = useState(() => Math.random() * 100);
+  const [speed] = useState(() => 0.5 + Math.random() * 0.5);
 
   const { solid, emissive } = useMemo(() => buildSkyLanternVoxels(randomColor), [randomColor]);
   const glowMaterial = useMemo(() => getFireworksParticleMaterial(), []);
@@ -35,9 +50,12 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
     groupRef.current.position.y += speed * delta;
 
     // Reset to bottom if it goes too high (looping effect)
-    if (groupRef.current.position.y > 40) {
-      groupRef.current.position.y = -5;
+    if (groupRef.current.position.y > MAX_Y) {
+      groupRef.current.position.y = MIN_Y;
     }
+
+    // Smoothly scale-fade near bottom/top respawn bounds so looping is seamless
+    groupRef.current.scale.setScalar(computeLanternScale(groupRef.current.position.y));
 
     // Generic organic drift (noise-like)
     const driftX = Math.sin(time * 0.3) * 1.5 + Math.cos(time * 0.7) * 0.5;

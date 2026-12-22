@@ -40,4 +40,18 @@ describe('AuroraSky', () => {
     expect(material.uniforms.uTime.value).not.toBe(123);
     await renderer.unmount();
   });
+
+  it('samples seamless 3D direction-based noise instead of seam-prone vUv.x', async () => {
+    const renderer = await ReactThreeTestRenderer.create(<AuroraSky />);
+    const mesh = renderer.scene.findByType('Mesh');
+    const meshObj = mesh.instance as unknown as Mesh;
+    const material = meshObj.material as unknown as ShaderMaterial;
+
+    expect(material.fragmentShader).toContain('normalize(vPosition)');
+    expect(material.fragmentShader).toContain('snoise(vec3');
+    expect(material.fragmentShader).not.toContain('vUv.x');
+    expect(material.fragmentShader).not.toContain('vUv *');
+
+    await renderer.unmount();
+  });
 });

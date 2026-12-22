@@ -4,6 +4,7 @@ import type { Vector3 } from 'three';
 import { Ground, Tree, StreetLight, Bush, VillageDetails } from './components/Environment';
 import { IceLake } from './components/IceLake';
 import House from './components/House';
+import { ChimneySmoke } from './components/ChimneySmoke';
 import { LaunchPad } from './components/LaunchPad';
 import { generateVillageLayout } from './utils/villageLayout';
 
@@ -61,6 +62,8 @@ function SceneWorldComponent({ onShootRocket, seed }: SceneWorldProps) {
           depth={house.depth}
         />
       ))}
+
+      <ChimneySmoke houses={layout.houses} />
 
       {layout.streetLights.map((pos, index) => (
         <StreetLight key={`light-${index}-${pos.join(',')}`} position={pos} />

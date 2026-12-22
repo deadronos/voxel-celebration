@@ -102,7 +102,7 @@ function Scene({
 
       <DynamicResScaler />
 
-      <fog attach="fog" args={['#0a0b24', 26, 78]} />
+      <fog attach="fog" args={['#0a0b24', 20, 56]} />
 
       <ambientLight intensity={0.55} color="#4e5d99" />
       <hemisphereLight intensity={0.72} groundColor="#141e38" color="#8498e8" />

@@ -23,7 +23,7 @@ describe('SceneControls', () => {
 
     expect(lastOrbitControlsProps).toBeDefined();
     expect(lastOrbitControlsProps?.minDistance).toBe(8);
-    expect(lastOrbitControlsProps?.maxDistance).toBe(60);
+    expect(lastOrbitControlsProps?.maxDistance).toBe(44);
     expect(lastOrbitControlsProps?.autoRotate).toBe(true);
     expect(lastOrbitControlsProps?.autoRotateSpeed).toBe(0.3);
 

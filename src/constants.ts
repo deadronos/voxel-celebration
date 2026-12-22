@@ -25,6 +25,13 @@ export const COLORS = {
   shorelinePalette: ['#39485e', '#455770', '#2f3c4f', '#516682'] as const,
   lakeBed: '#112138',
   garlandColors: ['#ffca45', '#ff5252', '#4ade80', '#ff9800'] as const,
+  lanternPalette: [
+    '#ffb347', // Warm amber
+    '#ffd166', // Soft gold
+    '#ff8a65', // Warm coral
+    '#ffab76', // Peach
+    '#fff1d0', // Soft ivory
+  ] as const,
   fireworks: [
     '#ff0000', // Red
     '#00ff00', // Green

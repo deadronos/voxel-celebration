@@ -2,7 +2,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { Clock, type InstancedMesh, Vector3 } from 'three';
+import { Clock, Color, type InstancedMesh, Vector3 } from 'three';
 import { rocketStore } from '@/utils/rocketStore';
 
 type StepRocketPosition = (
@@ -20,7 +20,7 @@ vi.mock('@/utils/rocket', () => ({
   stepRocketPosition: stepRocketPositionMock,
 }));
 
-import { FireworksManager } from '@/components/FireworksManager';
+import { FireworksManager, getExplosionBrightness } from '@/components/FireworksManager';
 
 describe('FireworksManager', () => {
   beforeEach(() => {
@@ -210,6 +210,19 @@ describe('FireworksManager', () => {
 
     clockSpy.mockRestore();
     await renderer.unmount();
+  });
+
+  it('tempers HDR brightness for high-luminance white bursts while preserving saturated color pop', () => {
+    const redBrightness = getExplosionBrightness(new Color('#ff0000'));
+    const blueBrightness = getExplosionBrightness(new Color('#0000ff'));
+    const cyanBrightness = getExplosionBrightness(new Color('#00ffff'));
+    const whiteBrightness = getExplosionBrightness(new Color('#ffffff'));
+
+    expect(redBrightness).toBeCloseTo(4.5, 2);
+    expect(blueBrightness).toBeCloseTo(4.5, 2);
+    expect(cyanBrightness).toBeGreaterThan(whiteBrightness);
+    expect(whiteBrightness).toBeGreaterThanOrEqual(2.4);
+    expect(whiteBrightness).toBeLessThanOrEqual(2.8);
   });
 });
 
