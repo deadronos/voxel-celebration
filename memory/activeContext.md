@@ -2,6 +2,18 @@
 
 ## Current focus
 
+- **v0.0.9 shipped (`30563fe`, PR #66, closes #65 & #58):** Fixed WebGL context crash and GPU VRAM leaks:
+  - Pinned `IceLake` `MeshReflectorMaterial` to fixed `LAKE_REFLECT_RESOLUTION = 256` (decoupled from dynamic DPR, stopping unbounded HalfFloat FBO + BlurPass VRAM leaks on HiDPI displays and tab switches).
+  - Hardened `DynamicResScaler` with `visibilitychange` resets, `elapsed > 2000ms` stall discarding, and `MAX_DPR_CEILING = 1.5`.
+  - Set `EffectComposer` `multisampling={0}` to reduce offscreen MSAA VRAM.
+  - Added explicit `mesh.dispose()` cleanup in `useEffect` for `InstancedVoxels`, `FireworksManager`, and `ChimneySmoke` (freeing instance buffers while `dispose={null}` protects shared geometry/materials) and decoupled `LaunchPad` solid voxels from `hovered`.
+  - Paused heavy subsystems on `webglcontextlost`, restored on `webglcontextrestored`, and added a Reload button to the overlay.
+  - Verified live for 20+ minutes with a flat `22.6 MB` JS heap and zero WebGL crashes.
+- **v0.0.8 shipped (`ea7ea11`, PRs #62, #63, #64, closing umbrellas #58, #59, #61):**
+  - Performance (#58 / PR #62): 60 Hz DPR recovery with 3-check hysteresis (`DynamicResScaler`), light budget reduction (disabled secondary `spotLight` shadows, replaced ~17 per-object `pointLight`s with 3 curated warm village key lights, capped `FireworksManager` `MAX_LIGHTS` to 4), and idle short-circuiting + zero-alloc hot path in `FireworksManager`.
+  - Visual polish (#59 / PR #63): Seamless 3D simplex-noise `AuroraSky` (eliminating vertical UV meridian seam), tighter fog (`[20, 56]`) and `OrbitControls` `maxDistance` (`44`), luminance-aware `getExplosionBrightness`, 8 warm-palette `SkyLantern`s with smooth vertical scale fade, and single-`InstancedMesh` `ChimneySmoke`.
+  - Code hygiene (#61 / PR #64): Reconciled `src/utils/fireworks.ts` with `FireworksManager.tsx` (removing dead legacy helpers and unused `ParticleData`), removed `.DS_Store` and leftover `README.md` line, and re-enabled configurable `PERF_MIN_FPS` assertion in `tests/performance.spec.ts`.
+- **Remaining open umbrella:** `#60` (`[Umbrella] UI, UX, Audio & Accessibility`: `#52` drag-to-orbit misfire, `#53` minimal collapsible HUD & shareable `?greeting=`/`?seed=`, `#54` procedural Web Audio SFX, `#55` keyboard shortcuts + `prefers-reduced-motion` + canvas a11y).
 - Dependency refresh done (`chore/upgrade-dependencies-2026-12`): upgraded runtime and dev
   packages (`three` 0.187.0, `postprocessing` 6.39.6, `@react-three/postprocessing` 3.2.2,
   `vite` 8.4.5, `vitest`/`@vitest/coverage-v8` 5.1.2, `jsdom` 31.3.0,
@@ -58,7 +70,7 @@
 - Added staged scene hydration (world, atmosphere, lanterns, fireworks, postprocessing) plus WebGL context loss handling and a lower initial DPR to reduce GPU pressure.
 - Added SceneCanvas tests that exercise idle scheduling, WebGL context loss handling, and rocket add/remove behavior.
 - Fireworks now uses a packed struct-of-arrays simulation (typed buffers) and writes matrices/colors directly into instanced attributes to minimize per-frame overhead and GC churn.
-- Ice lake reflections now scale reflector resolution with DPR and use a cheaper blur for better GPU performance.
+- Ice lake reflections use a fixed reflector resolution (`256`, decoupled from dynamic DPR) to prevent `MeshReflectorMaterial` FBO leaks during DPR changes.
 
 ## Next steps & immediate tasks
 
