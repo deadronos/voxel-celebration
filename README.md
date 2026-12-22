@@ -108,7 +108,3 @@ npm run format
 ## License & credits
 
 See `LICENSE` (if present) for license details. The project is inspired by voxel art and fireworks simulations.
-
----
-
-If you'd like, I can also add an example screenshot or short demo GIF to the README — tell me what you'd prefer to show! 🎇

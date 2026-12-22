@@ -6,15 +6,6 @@ export interface Position {
   z: number;
 }
 
-export interface ParticleData {
-  position: THREE.Vector3;
-  velocity: THREE.Vector3;
-  color: THREE.Color;
-  scale: number;
-  life: number; // 0 to 1
-  decay: number;
-}
-
 export interface RocketData {
   id: string;
   position: THREE.Vector3;
