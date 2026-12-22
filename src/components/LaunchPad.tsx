@@ -16,7 +16,8 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
   const [hovered, setHovered] = useState(false);
   const [x, y, z] = position;
 
-  const { solid, emissive } = useMemo(() => buildLaunchPadVoxels(hovered), [hovered]);
+  const { solid } = useMemo(() => buildLaunchPadVoxels(false), []);
+  const { emissive } = useMemo(() => buildLaunchPadVoxels(hovered), [hovered]);
 
   const beaconMaterial = getVoxelMaterial({
     emissive: hovered ? '#00ffff' : '#ffaa33',

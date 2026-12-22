@@ -30,6 +30,7 @@ describe('ScenePostProcessing', () => {
     render(<ScenePostProcessing />);
 
     expect(lastComposerProps?.enableNormalPass).toBe(false);
+    expect(lastComposerProps?.multisampling).toBe(0);
     expect(lastBloomProps?.luminanceThreshold).toBe(0.88);
     expect(lastBloomProps?.intensity).toBe(1.35);
     expect(lastBloomProps?.radius).toBe(0.45);

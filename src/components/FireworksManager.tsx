@@ -79,6 +79,17 @@ export const FireworksManager: FC = () => {
     state.startTime.fill(-1000);
   }, []);
 
+  // Explicitly dispose InstancedMesh GPU buffers on unmount
+  // (`dispose={null}` protects shared geometry/materials; `mesh.dispose()` only frees instance buffers).
+  useEffect(() => {
+    const particleMesh = meshRef.current;
+    const rocketMesh = rocketMeshRef.current;
+    return () => {
+      particleMesh?.dispose();
+      rocketMesh?.dispose();
+    };
+  }, []);
+
   const addExplosion = (position: THREE.Vector3, color: string) => {
     spawnExplosionParticles(particleStateRef.current, position, color, simTimeRef.current);
     hasLiveParticlesRef.current = true;

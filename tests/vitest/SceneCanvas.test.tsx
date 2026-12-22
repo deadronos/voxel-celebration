@@ -168,31 +168,43 @@ describe('SceneCanvas', () => {
     expect(container.querySelector('canvas')).toBeTruthy();
   });
 
-  it('shows and hides an overlay when the WebGL context is lost/restored', async () => {
+  it('shows and hides an overlay when the WebGL context is lost/restored and pauses heavy effects', async () => {
     const callbacks: Array<() => void> = [];
     setIdleCallbackCapture(callbacks);
 
-    const { container, queryByText } = render(<SceneCanvas />);
+    const { container, queryByText, queryByTestId, getByRole } = render(<SceneCanvas />);
     const canvas = container.querySelector('canvas');
     if (!canvas) throw new Error('Expected a canvas element');
 
     expect(queryByText(/WebGL context lost/i)).toBeNull();
 
-    // Ensure listeners have been attached.
+    // Ensure listeners have been attached and hydrate staged modules.
     await waitFor(() => {
-      expect(window.requestIdleCallback).toHaveBeenCalled();
+      expect(callbacks).toHaveLength(6);
+    });
+    await act(async () => {
+      callbacks.slice(0, 5).forEach((cb) => cb());
+    });
+    await waitFor(() => {
+      expect(queryByTestId('scene-post')).toBeTruthy();
+      expect(queryByTestId('fireworks')).toBeTruthy();
     });
 
     fireEvent(canvas, new Event('webglcontextlost', { cancelable: true, bubbles: true }));
 
     await waitFor(() => {
       expect(queryByText(/WebGL context lost/i)).toBeTruthy();
+      expect(getByRole('button', { name: /Reload/i })).toBeTruthy();
+      expect(queryByTestId('scene-post')).toBeNull();
+      expect(queryByTestId('fireworks')).toBeNull();
     });
 
     fireEvent(canvas, new Event('webglcontextrestored', { bubbles: true }));
 
     await waitFor(() => {
       expect(queryByText(/WebGL context lost/i)).toBeNull();
+      expect(queryByTestId('scene-post')).toBeTruthy();
+      expect(queryByTestId('fireworks')).toBeTruthy();
     });
   });
 
