@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { InstancedVoxels, type VoxelInstance } from '@/components/InstancedVoxels';
 import { type InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
@@ -64,5 +64,19 @@ describe('InstancedVoxels', () => {
     expect(scale.z).toBeCloseTo(4, 6);
 
     await renderer.unmount();
+  });
+
+  it('disposes InstancedMesh GPU buffers on unmount without disposing shared geometry/material', async () => {
+    const instances: VoxelInstance[] = [{ position: [0, 0, 0], color: '#ff0000' }];
+    const renderer = await ReactThreeTestRenderer.create(<InstancedVoxels instances={instances} />);
+    const mesh = findInstancedMesh(renderer);
+
+    const meshDisposeSpy = vi.spyOn(mesh, 'dispose');
+    const geometryDisposeSpy = vi.spyOn(mesh.geometry, 'dispose');
+
+    await renderer.unmount();
+
+    expect(meshDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(geometryDisposeSpy).not.toHaveBeenCalled();
   });
 });

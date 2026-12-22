@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type FC } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type FC } from 'react';
 import * as THREE from 'three';
 import { getSharedBoxGeometry, getVoxelMaterial } from '@/utils/threeCache';
 
@@ -58,6 +58,16 @@ export const InstancedVoxels: FC<InstancedVoxelsProps> = ({
     mesh.computeBoundingBox();
     mesh.computeBoundingSphere();
   }, [instances, tempColor, tempObject]);
+
+  // Explicitly dispose InstancedMesh GPU buffers when unmounted or recreated due to length change
+  // (`dispose={null}` protects sharedGeometry and sharedMaterial from R3F's recursive disposal,
+  // while `mesh.dispose()` only disposes instanceMatrix/instanceColor/morphTexture).
+  useEffect(() => {
+    const mesh = meshRef.current;
+    return () => {
+      mesh?.dispose();
+    };
+  }, [instances.length]);
 
   if (instances.length === 0) return null;
 

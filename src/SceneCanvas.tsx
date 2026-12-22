@@ -85,6 +85,7 @@ type SceneProps = {
   enableLanterns: boolean;
   enableFireworks: boolean;
   enablePostProcessing: boolean;
+  contextLost: boolean;
 };
 
 function Scene({
@@ -93,14 +94,15 @@ function Scene({
   enableLanterns,
   enableFireworks,
   enablePostProcessing,
+  contextLost,
 }: SceneProps) {
-  const enableShadows = enableWorld;
+  const enableShadows = enableWorld && !contextLost;
 
   return (
     <>
       <color attach="background" args={['#050510']} />
 
-      <DynamicResScaler />
+      {!contextLost && <DynamicResScaler />}
 
       <fog attach="fog" args={['#0a0b24', 20, 56]} />
 
@@ -140,19 +142,19 @@ function Scene({
         </Suspense>
       )}
 
-      {enableAtmosphere && (
+      {!contextLost && enableAtmosphere && (
         <Suspense fallback={null}>
           <SceneAtmosphere />
         </Suspense>
       )}
 
-      {enableLanterns && (
+      {!contextLost && enableLanterns && (
         <Suspense fallback={null}>
           <SceneLanterns />
         </Suspense>
       )}
 
-      {enableFireworks && (
+      {!contextLost && enableFireworks && (
         <Suspense fallback={null}>
           <FireworksManager />
         </Suspense>
@@ -164,7 +166,7 @@ function Scene({
         </Suspense>
       )}
 
-      {enablePostProcessing && (
+      {!contextLost && enablePostProcessing && (
         <Suspense fallback={null}>
           <ScenePostProcessing />
         </Suspense>
@@ -230,12 +232,20 @@ export default function SceneCanvas() {
           enableLanterns={enableLanterns}
           enableFireworks={enableFireworks}
           enablePostProcessing={enablePostProcessing}
+          contextLost={contextLost}
         />
       </Canvas>
 
       {contextLost && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#050510]/80 text-blue-100 text-sm tracking-[0.3em] uppercase">
-          WebGL context lost. Please reload the page.
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-[#050510]/85 text-blue-100 text-sm tracking-[0.25em] uppercase px-6 text-center">
+          <p>WebGL context lost. Please reload the page.</p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="px-4 py-2 rounded border border-blue-200/40 bg-blue-950/60 hover:bg-blue-900/70 text-xs tracking-[0.2em] uppercase transition-colors cursor-pointer"
+          >
+            Reload
+          </button>
         </div>
       )}
     </div>

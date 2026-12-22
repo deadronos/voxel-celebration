@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, type FC } from 'react';
+import { memo, useEffect, useMemo, useRef, type FC } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { HousePlacement } from '@/utils/villageLayout';
@@ -73,6 +73,16 @@ const ChimneySmokeComponent: FC<ChimneySmokeProps> = ({ houses }) => {
     }
     return specs;
   }, [houses]);
+
+  // Explicitly dispose InstancedMesh GPU buffers on unmount or puff-count change
+  // (`dispose={null}` prevents R3F from disposing sharedBoxGeometry/SmokeMaterial, while
+  // `mesh.dispose()` only disposes instanceMatrix/instanceColor/morphTexture).
+  useEffect(() => {
+    const mesh = meshRef.current;
+    return () => {
+      mesh?.dispose();
+    };
+  }, [puffs.length]);
 
   useFrame((state) => {
     const mesh = meshRef.current;

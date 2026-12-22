@@ -195,4 +195,37 @@ describe('DynamicResScaler', () => {
     expect(afterHigh).toBeGreaterThan(afterLow);
     expect(afterHigh).toBeLessThanOrEqual(0.9);
   });
+
+  it('caps DPR at 1.5 even on 2x Retina displays', () => {
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+
+    render(<DynamicResScaler />);
+
+    // Drive many consecutive high-FPS intervals to push DPR to its ceiling
+    for (let check = 0; check < 30; check++) {
+      for (let i = 0; i < 60; i++) {
+        t += 500 / 60;
+        runFrames(1);
+      }
+    }
+
+    const maxObserved = Math.max(...setDprSpy.mock.calls.map((c) => c[0] as number));
+    expect(maxObserved).toBeLessThanOrEqual(1.5);
+  });
+
+  it('ignores stalled intervals (e.g. tab switch > 2000ms) without dropping DPR', () => {
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+
+    render(<DynamicResScaler />);
+    expect(setDprSpy).toHaveBeenCalledTimes(1);
+
+    // Simulate a 10-second tab pause followed by a single frame
+    t += 10000;
+    runFrames(1);
+
+    // DPR must not have dropped due to the background stall
+    expect(setDprSpy).toHaveBeenCalledTimes(1);
+  });
 });

@@ -4,11 +4,14 @@ import { useRef, useEffect } from 'react';
 // Configuration
 const TARGET_FPS = 60;
 const CHECK_INTERVAL = 500; // Check every 500ms
+const MAX_VALID_ELAPSED_MS = 2000; // Ignore stalls from tab switches / sleep / DevTools pauses
 const FPS_TOLERANCE = 5; // Drop DPR below 55 FPS
 const RECOVERY_FPS_MARGIN = 2; // Allow recovery at >= 58 FPS (reachable on 60 Hz vsync displays)
 const RECOVERY_STREAK_REQUIRED = 3; // Require 3 consecutive healthy checks (1.5s) before stepping up
 const MIN_DPR = 0.5;
-const MAX_DPR = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio ?? 1, 2) : 1;
+const MAX_DPR_CEILING = 1.5; // Cap at 1.5x to prevent 4x VRAM / fillrate spikes on Retina displays
+const MAX_DPR =
+  typeof window !== 'undefined' ? Math.min(window.devicePixelRatio ?? 1, MAX_DPR_CEILING) : 1;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const roundDpr = (value: number) => Math.round(value * 100) / 100;
@@ -94,8 +97,8 @@ export function DynamicResScaler({ minDpr, maxDpr }: DynamicResScalerProps) {
   const setDpr = useThree((state) => state.setDpr);
 
   const deviceMaxDpr =
-    typeof window !== 'undefined' ? Math.min(window.devicePixelRatio ?? 1, 2) : 1;
-  const effectiveMaxDpr = clamp(maxDpr ?? MAX_DPR, MIN_DPR, deviceMaxDpr);
+    typeof window !== 'undefined' ? Math.min(window.devicePixelRatio ?? 1, MAX_DPR_CEILING) : 1;
+  const effectiveMaxDpr = clamp(maxDpr ?? deviceMaxDpr, MIN_DPR, deviceMaxDpr);
   const effectiveMinDpr = clamp(minDpr ?? MIN_DPR, MIN_DPR, effectiveMaxDpr);
   const initialDpr = clamp(START_DPR, effectiveMinDpr, effectiveMaxDpr);
 
@@ -110,10 +113,39 @@ export function DynamicResScaler({ minDpr, maxDpr }: DynamicResScalerProps) {
     setDpr(dprRef.current);
   }, [setDpr]);
 
+  // Reset sampling counters when tab visibility changes so background throttling
+  // does not trigger false DPR drops and FBO resize churn on return.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    const handleVisibilityChange = () => {
+      frameCount.current = 0;
+      lastTime.current = performance.now();
+      healthyStreakRef.current = 0;
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, []);
+
   useFrame((_state) => {
+    if (typeof document !== 'undefined' && document.hidden) {
+      return;
+    }
+
     frameCount.current++;
     const time = performance.now();
     const elapsed = time - lastTime.current;
+
+    if (elapsed > MAX_VALID_ELAPSED_MS) {
+      // Discard stalled intervals (e.g. tab switch, OS sleep, DevTools pause)
+      frameCount.current = 0;
+      lastTime.current = time;
+      healthyStreakRef.current = 0;
+      return;
+    }
 
     if (elapsed >= CHECK_INTERVAL) {
       const fps = Math.round((frameCount.current * 1000) / elapsed);
