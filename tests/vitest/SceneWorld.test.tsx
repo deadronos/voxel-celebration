@@ -79,6 +79,9 @@ describe('SceneWorld', () => {
     expect(uniqTreePos.size).toBe(6);
     expect(uniqBushPos.size).toBe(6);
 
+    // Curated village key lights replace per-instance pointLights
+    expect(container.querySelectorAll('pointlight')).toHaveLength(3);
+
     expect(houseProps.every((p) => p.onShootRocket === callback)).toBe(true);
   });
 });

@@ -81,18 +81,6 @@ const House: FC<HouseProps> = ({
           receiveShadow={false}
         />
       ) : null}
-
-      {/* Ambient glow from house if windows are lit */}
-      {litWindows.some((isLit) => isLit) && (
-        <pointLight
-          position={[0, height / 2, depth / 2 + 0.6]}
-          intensity={3.0}
-          distance={9}
-          decay={2}
-          color="#ffb74d"
-          castShadow={false}
-        />
-      )}
     </group>
   );
 };

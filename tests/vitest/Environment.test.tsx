@@ -50,10 +50,10 @@ describe('Tree', () => {
 });
 
 describe('StreetLight', () => {
-  it('renders detailed lantern post, emissive core, and pointLight', () => {
+  it('renders detailed lantern post and emissive core without a per-instance pointLight', () => {
     const { container } = render(<StreetLight position={[0, 0, 0]} />);
 
-    expect(container.querySelector('pointlight')).toBeTruthy();
+    expect(container.querySelector('pointlight')).toBeFalsy();
 
     const counts = instancedCalls.map((c) => (c.instances as unknown[]).length);
     expect(counts[0]).toBeGreaterThan(20);

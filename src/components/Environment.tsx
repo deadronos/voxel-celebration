@@ -63,7 +63,6 @@ const StreetLightComponent: FC<{ position: readonly [number, number, number] }> 
         castShadow={false}
         receiveShadow={false}
       />
-      <pointLight position={[0, 4.1, 0]} intensity={1.6} distance={11} color="#ffdfa0" decay={2} />
     </VoxelModel>
   );
 };

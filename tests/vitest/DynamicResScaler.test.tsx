@@ -78,15 +78,56 @@ describe('DynamicResScaler', () => {
     const afterLow = setDprSpy.mock.calls.map((c) => c[0] as number).at(-1) ?? 2;
     expect(afterLow).toBeLessThan(startDpr);
 
-    // High FPS interval: 80 frames over 500ms => 160 FPS
-    for (let i = 0; i < 80; i++) {
-      t += 500 / 80;
-      runFrames(1);
+    // 3 consecutive high-FPS intervals (hysteresis) to step up: 80 frames over 500ms => 160 FPS
+    for (let check = 0; check < 3; check++) {
+      for (let i = 0; i < 80; i++) {
+        t += 500 / 80;
+        runFrames(1);
+      }
     }
 
     const afterHigh = setDprSpy.mock.calls.map((c) => c[0] as number).at(-1) ?? 0;
     expect(afterHigh).toBeGreaterThan(afterLow);
     expect(afterHigh).toBeLessThanOrEqual(2.0);
+  });
+
+  it('recovers DPR on a 60 Hz display after 3 consecutive healthy checks without oscillating', () => {
+    let t = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => t);
+
+    render(<DynamicResScaler />);
+
+    // Drop DPR with two low-FPS intervals (20 FPS)
+    for (let step = 0; step < 2; step++) {
+      for (let i = 0; i < 10; i++) {
+        t += 50;
+        runFrames(1);
+      }
+    }
+
+    const afterLow = setDprSpy.mock.calls.map((c) => c[0] as number).at(-1) ?? 2;
+    expect(afterLow).toBeLessThan(startDpr);
+
+    // 2 consecutive 60 FPS intervals (30 frames over 500ms) should NOT step up yet
+    const callsBeforeRecovery = setDprSpy.mock.calls.length;
+    for (let check = 0; check < 2; check++) {
+      const startT = t;
+      for (let i = 1; i <= 30; i++) {
+        t = startT + (i * 500) / 30;
+        runFrames(1);
+      }
+    }
+    expect(setDprSpy.mock.calls.length).toBe(callsBeforeRecovery);
+
+    // 3rd consecutive 60 FPS interval triggers a step up
+    const startT = t;
+    for (let i = 1; i <= 30; i++) {
+      t = startT + (i * 500) / 30;
+      runFrames(1);
+    }
+
+    const afterRecovery = setDprSpy.mock.calls.map((c) => c[0] as number).at(-1) ?? 0;
+    expect(afterRecovery).toBeGreaterThan(afterLow);
   });
 
   it('logs DPR adjustments in development', () => {
@@ -142,10 +183,12 @@ describe('DynamicResScaler', () => {
 
     const afterLow = setDprSpy.mock.calls.map((c) => c[0] as number).at(-1) ?? 0;
 
-    // High FPS to trigger increases.
-    for (let i = 0; i < 80; i++) {
-      t += 500 / 80;
-      runFrames(1);
+    // 3 consecutive high-FPS intervals to trigger increases.
+    for (let check = 0; check < 3; check++) {
+      for (let i = 0; i < 80; i++) {
+        t += 500 / 80;
+        runFrames(1);
+      }
     }
 
     const afterHigh = setDprSpy.mock.calls.map((c) => c[0] as number).at(-1) ?? 0;

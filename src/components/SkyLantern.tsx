@@ -16,7 +16,6 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
     () => color ?? COLORS.fireworks[Math.floor(Math.random() * COLORS.fireworks.length)]
   );
   const groupRef = useRef<THREE.Group>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
   // Store initial X/Z to drift around them
   const [initialPos] = useState(new THREE.Vector3(...position));
 
@@ -51,21 +50,6 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
     // When moving X, tilt Z. When moving Z, tilt X.
     groupRef.current.rotation.z = Math.cos(time * 0.5) * 0.15; // Rocking left/right
     groupRef.current.rotation.x = Math.sin(time * 0.3) * 0.15; // Rocking forward/back
-
-    // Light Burst logic
-    if (lightRef.current) {
-      // Base flicker (candle effect) - mix of slow sine and fast random noise
-      let intensity = 1.0 + Math.sin(time * 3) * 0.2 + (Math.random() - 0.5) * 0.4;
-
-      // Periodic Burst: When sine wave peaks, boost intensity significantly
-      // Period is roughly 12 seconds (2 * PI / 0.5)
-      if (Math.sin(time * 0.5) > 0.9) {
-        intensity += 3;
-      }
-
-      // Ensure intensity stays positive and has a minimum glow
-      lightRef.current.intensity = Math.max(0.1, intensity);
-    }
   });
 
   return (
@@ -79,9 +63,6 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
         castShadow={false}
         receiveShadow={false}
       />
-
-      {/* Light Source inside */}
-      <pointLight ref={lightRef} color="#ffaa00" distance={10} decay={2} />
     </group>
   );
 };

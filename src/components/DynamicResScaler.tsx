@@ -4,11 +4,14 @@ import { useRef, useEffect } from 'react';
 // Configuration
 const TARGET_FPS = 60;
 const CHECK_INTERVAL = 500; // Check every 500ms
-const FPS_TOLERANCE = 5; // Allow 55-65 FPS before adjusting
+const FPS_TOLERANCE = 5; // Drop DPR below 55 FPS
+const RECOVERY_FPS_MARGIN = 2; // Allow recovery at >= 58 FPS (reachable on 60 Hz vsync displays)
+const RECOVERY_STREAK_REQUIRED = 3; // Require 3 consecutive healthy checks (1.5s) before stepping up
 const MIN_DPR = 0.5;
 const MAX_DPR = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio ?? 1, 2) : 1;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const roundDpr = (value: number) => Math.round(value * 100) / 100;
 
 const START_DPR = clamp(1.0, MIN_DPR, MAX_DPR);
 const STEP = 0.1;
@@ -18,7 +21,7 @@ type DynamicResScalerProps = {
   maxDpr?: number;
 };
 
-type DprAdjustParams = {
+export type DprAdjustParams = {
   fps: number;
   currentDpr: number;
   minDpr: number;
@@ -26,9 +29,17 @@ type DprAdjustParams = {
   step: number;
   targetFps: number;
   fpsTolerance: number;
+  recoveryFpsMargin?: number;
+  healthyStreak?: number;
+  recoveryStreakRequired?: number;
 };
 
-export function computeNextDpr({
+export type DprStepResult = {
+  nextDpr: number;
+  nextHealthyStreak: number;
+};
+
+export function computeDprStep({
   fps,
   currentDpr,
   minDpr,
@@ -36,16 +47,47 @@ export function computeNextDpr({
   step,
   targetFps,
   fpsTolerance,
-}: DprAdjustParams) {
-  let next = currentDpr;
-
+  recoveryFpsMargin = RECOVERY_FPS_MARGIN,
+  healthyStreak = 0,
+  recoveryStreakRequired = RECOVERY_STREAK_REQUIRED,
+}: DprAdjustParams): DprStepResult {
   if (fps < targetFps - fpsTolerance) {
-    next = clamp(currentDpr - step, minDpr, maxDpr);
-  } else if (fps > targetFps + fpsTolerance) {
-    next = clamp(currentDpr + step, minDpr, maxDpr);
+    return {
+      nextDpr: roundDpr(clamp(currentDpr - step, minDpr, maxDpr)),
+      nextHealthyStreak: 0,
+    };
   }
 
-  return next;
+  if (fps >= targetFps - recoveryFpsMargin) {
+    if (currentDpr >= maxDpr) {
+      return {
+        nextDpr: currentDpr,
+        nextHealthyStreak: 0,
+      };
+    }
+
+    const nextStreak = healthyStreak + 1;
+    if (nextStreak >= recoveryStreakRequired) {
+      return {
+        nextDpr: roundDpr(clamp(currentDpr + step, minDpr, maxDpr)),
+        nextHealthyStreak: 0,
+      };
+    }
+
+    return {
+      nextDpr: currentDpr,
+      nextHealthyStreak: nextStreak,
+    };
+  }
+
+  return {
+    nextDpr: currentDpr,
+    nextHealthyStreak: 0,
+  };
+}
+
+export function computeNextDpr(params: DprAdjustParams) {
+  return computeDprStep(params).nextDpr;
 }
 
 export function DynamicResScaler({ minDpr, maxDpr }: DynamicResScalerProps) {
@@ -61,6 +103,7 @@ export function DynamicResScaler({ minDpr, maxDpr }: DynamicResScalerProps) {
   const frameCount = useRef(0);
   const lastTime = useRef(performance.now());
   const dprRef = useRef(initialDpr); // Start conservative to reduce GPU pressure within bounds
+  const healthyStreakRef = useRef(0);
 
   // We'll just set the initial DPR once on mount to ensure we start at a known state
   useEffect(() => {
@@ -83,8 +126,8 @@ export function DynamicResScaler({ minDpr, maxDpr }: DynamicResScalerProps) {
       // @ts-expect-error - Adding custom property to window for testing
       window.__FPS__ = fps;
 
-      // Logic to adjust DPR
-      const newDpr = computeNextDpr({
+      // Logic to adjust DPR with hysteresis so 60 Hz displays can recover smoothly
+      const { nextDpr, nextHealthyStreak } = computeDprStep({
         fps,
         currentDpr: dprRef.current,
         minDpr: effectiveMinDpr,
@@ -92,14 +135,19 @@ export function DynamicResScaler({ minDpr, maxDpr }: DynamicResScalerProps) {
         step: STEP,
         targetFps: TARGET_FPS,
         fpsTolerance: FPS_TOLERANCE,
+        recoveryFpsMargin: RECOVERY_FPS_MARGIN,
+        healthyStreak: healthyStreakRef.current,
+        recoveryStreakRequired: RECOVERY_STREAK_REQUIRED,
       });
 
+      healthyStreakRef.current = nextHealthyStreak;
+
       // Apply change if needed
-      if (newDpr !== dprRef.current) {
-        dprRef.current = newDpr;
-        setDpr(newDpr);
+      if (nextDpr !== dprRef.current) {
+        dprRef.current = nextDpr;
+        setDpr(nextDpr);
         if (process.env.NODE_ENV === 'development') {
-          console.log(`[DynamicResScaler] FPS: ${fps}, Adjusting DPR to: ${newDpr.toFixed(2)}`);
+          console.log(`[DynamicResScaler] FPS: ${fps}, Adjusting DPR to: ${nextDpr.toFixed(2)}`);
         }
       }
     }
