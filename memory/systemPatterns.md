@@ -4,51 +4,43 @@ This document captures the high-level architecture, component responsibilities, 
 
 ## High-level architecture
 
-- **Frontend-only, single-page app** built with React + Vite.
-- **Rendering**: `@react-three/fiber` (R3F) mounts a `Canvas` and renders the 3D scene. React components represent scene objects.
-- **Core rendering and logic separation**: visual representation (mesh, material) is separated from lifecycle/state logic (e.g., rocket manager maintains rocket list and passes props to renderers).
-- **Main orchestration**: `App.tsx`/`Scene` manages high-level state (rockets array) and composes the scene from smaller components.
+- **Frontend-only SPA** built with React 19, TypeScript, Tailwind CSS v4, and Vite 8.
+- **Lazy-loaded, staged 3D hydration**: `App.tsx` renders the header (supporting `?greeting=` URL customization with strict sanitization) and lazy-loads `SceneCanvas.tsx`. `SceneCanvas` stages scene subsystems via `requestIdleCallback` (`SceneWorld` → `SceneAtmosphere` → `SceneLanterns` → `FireworksManager` → `ScenePostProcessing`) with idle chunk prefetching so initial paint stays fast.
+- **Pure procedural & simulation layer (`src/utils/`)**: Voxel geometry generation, terrain carving, village layout generation, firework ring-buffer simulation, rocket stepping, and GPU cache helpers are kept pure and decoupled from R3F components for deterministic unit testing.
+- **Event-driven rocket store (`src/utils/rocketStore.ts`)**: Interactive clicks (`SceneInteraction`, `LaunchPad`) and periodic cottage chimney launches (`House`) push rockets to `rocketStore`, which `FireworksManager` subscribes to directly — preventing rocket state churn from re-rendering the wider scene tree.
 
-## Key components & responsibilities
+## Key modules & responsibilities
 
-- `App.tsx` / `Scene`
-  - Composes the global canvas, lighting, fog, and scene groups.
-  - Houses top-level state (e.g., `rockets`) and callbacks to add/remove rockets.
-
-- `components/Environment`
-  - Implements ground, trees, street lights, and other static props.
-
-- `components/House`
-  - Voxel-based house component with configurable size and `onShootRocket` callback.
-  - Houses can spawn rockets via the provided callback (decouples UI and rocket manager).
-
-- `components/FireworksManager`
-  - Receives `rockets` + `removeRocket` and runs the render/update lifecycle of explosion particles.
-  - Encapsulates particle spawning and animations so other components don’t need to manage the lifecycle.
-
-- `components/SkyLantern`
-  - Lightweight floating object with simple behavior and lifecycle.
-
-- Utilities
-  - `VoxelUtils.tsx`, constants, and small helpers centralize repeated code.
+- `App.tsx`
+  - Sanitizes `?greeting=` query params (`MAX_GREETING_LENGTH = 80`) and mounts the Suspense fallback + lazy `SceneCanvas`.
+- `SceneCanvas.tsx`
+  - Configures `<Canvas shadows="variance" dpr={1}>`, primary VSM shadow-casting moon `directionalLight`, fill lights, fog (`['#0a0b24', 20, 56]`), staged hydration, and `WebGLContextListener`.
+  - On `webglcontextlost`, unmounts heavy subsystems (`DynamicResScaler`, `SceneAtmosphere`, `SceneLanterns`, `FireworksManager`, `ScenePostProcessing`) and displays a recovery overlay with a one-click Reload button; restores cleanly on `webglcontextrestored`.
+- `SceneWorld.tsx`
+  - Generates a collision-free procedural village layout via `generateVillageLayout(seed)` (`src/utils/villageLayout.ts`), mounts 3 curated warm village key `pointLight`s, and renders `Ground`, `IceLake`, `VillageDetails`, `ChimneySmoke`, `House`s, `StreetLight`s, `Tree`s, `LaunchPad`s, and `Bush`es.
+- `components/InstancedVoxels.tsx` & `utils/threeCache.ts`
+  - All static voxel models share a single cached `BoxGeometry` and cached `MeshStandardMaterial` / `MeshBasicMaterial` instances.
+  - `<instancedMesh dispose={null}>` protects shared geometry/materials from R3F's recursive disposal, while a `useEffect` cleanup explicitly calls `mesh.dispose()` to free per-mesh `instanceMatrix` / `instanceColor` GPU buffers on unmount or count changes.
+- `components/FireworksManager.tsx` & `utils/fireworks.ts`
+  - CPU-simulated instanced particle ring buffer (`MAX_PARTICLES = 8000`, `MAX_ROCKETS = 256`, `MAX_LIGHTS = 4`) using `MeshBasicMaterial` (`toneMapped: false`) for cross-browser / Safari WebKit compatibility under post-processing.
+  - Short-circuits idle frames completely (skipping particle scans and GPU buffer uploads when no rockets or live particles exist) and tempers HDR brightness for high-luminance/white bursts via `getExplosionBrightness`.
+- `components/IceLake.tsx`
+  - Uses `@react-three/drei`'s `MeshReflectorMaterial` with a **fixed** `LAKE_REFLECT_RESOLUTION = 256` (decoupled from dynamic DPR) because `MeshReflectorMaterial` reallocates 4 HalfFloat render targets, a `DepthTexture`, and a `BlurPass` on `resolution` changes without disposing prior targets.
+- `components/DynamicResScaler.tsx`
+  - Measures FPS every 500 ms and adjusts DPR (`0.5`–`1.5`) via pure `computeDprStep` with 60 Hz recovery hysteresis (`fps >= 58` for 3 consecutive checks), `visibilitychange` resets, and `elapsed > 2000ms` stall discarding.
+- `SceneAtmosphere.tsx`, `SceneLanterns.tsx`, `ScenePostProcessing.tsx`, `SceneControls.tsx`
+  - Seamless 3D simplex-noise `AuroraSky`, rotated-square `Snowfall`, `Stars`, `Cloud`, 8 warm-palette `SkyLantern`s with smooth vertical fade bounds, `EffectComposer` (`enableNormalPass={false}`, `multisampling={0}`) + mipmap `Bloom`, and clamped `OrbitControls` (`maxDistance={44}`).
 
 ## Design patterns used
 
-- **Manager pattern**: centralized manager (e.g., `FireworksManager`) coordinates create/update/destroy logic for transient objects like rockets and particles.
-- **Props + callback flow**: upward data flow for events (house calls `onShootRocket` → `Scene` appends to rockets array); `FireworksManager` uses callbacks to notify when rockets complete and can be removed.
-- **Small, focused components**: single responsibility for each component (render + lightweight behavior), aiding reuse and testing.
-- **Separation of concerns**: rendering code kept in R3F components, logic kept in hooks and manager components where appropriate.
+- **Procedural voxel builder (`src/utils/voxelBuilder.ts`)**: Deterministic `mulberry32` PRNG + `fbm2D` noise + sparse `VoxelGrid` with 6-neighbor hidden-voxel culling and baked crevice ambient occlusion.
+- **Zero-allocation render loops**: Scratch `THREE.Object3D`, `THREE.Color`, and `THREE.Vector3` instances are memoized outside `useFrame` across `FireworksManager` and `ChimneySmoke`.
+- **Explicit GPU lifecycle discipline**: Shared geometries/materials live in `threeCache.ts`; per-mesh instance buffers are explicitly disposed in `useEffect` cleanups; offscreen FBOs are never churned by DPR changes.
 
 ## Testability & Observability
 
-- Logic-heavy functions should be pure where possible and covered by unit tests (e.g., rocket lifecycle helpers).
-- Visual assertions for complex render behavior should use snapshot-like expectations or abstracted deterministic helpers (i.e., test the particle generator config rather than pixel matching).
-
-## Extension points
-
-- `FireworksManager` configuration for different explosions/particle presets.
-- `House` props to expose more interaction hooks.
-- A plugin-like registry for scene decorations or event probes.
+- Pure logic (`voxelBuilder`, `voxelModels`, `terrain`, `villageLayout`, `fireworks`, `rocket`, `DynamicResScaler` math, `App` greeting sanitization, `indexHtmlAssets`) is unit-tested in `tests/vitest/` (30 suites, 128 tests).
+- `DynamicResScaler` exposes `window.__FPS__` for `tests/performance.spec.ts` (Playwright FPS baseline benchmark).
 
 ---
 

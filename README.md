@@ -1,8 +1,10 @@
 # Voxel Celebration 🎆
 
-**Voxel Celebration** is an interactive 3D voxel-style New Year's celebration demo built with **React**, **TypeScript**, and **Three.js** (via React Three Fiber).
+**Voxel Celebration** is an interactive 3D voxel-style New Year's celebration diorama built with **React 19**, **TypeScript**, and **Three.js** (via React Three Fiber).
 
-The demo showcases a cozy voxel village, dynamic fireworks, floating sky lanterns, and particle/post-processing effects — designed to be easy to extend and perform well in real time.
+**Live demo:** <https://deadronos.github.io/voxel-celebration/>
+
+The scene features a cozy, fine-grained snowy voxel village (`VOXEL_SIZE = 0.25`) that organically randomizes its layout on each visit, complete with a reflective frozen lake, wooden pier, snowmen, rising chimney smoke, seamless 3D aurora borealis, snowfall, floating warm sky lanterns, and interactive fireworks.
 
 ![Voxel Celebration Screenshot](./image.png)
 
@@ -10,101 +12,119 @@ The demo showcases a cozy voxel village, dynamic fireworks, floating sky lantern
 
 ## Highlights ✅
 
-- Configurable fireworks system (rockets, bursts, colors, timing)
-- Sky lanterns that float and glow
-- Voxel houses and environment components
-- Particle systems and post-processing for cinematic visuals
-- Performance-minded (instancing, memoization, efficient updates)
+- **Procedural voxel winter village**: Timber-and-plaster cottages with snow roofs and glowing windows, festive conifer pines, Victorian streetlamps, octagonal firework launch pads, cobblestone paths, wooden pier, snowmen, and rising chimney smoke — organically placed per visit with collision-free layout generation (`src/utils/villageLayout.ts`).
+- **Interactive & automatic fireworks**: Click anywhere on the ground to launch festive rockets, click glowing launch pads for mega-rockets, or watch cottages periodically fire rockets from their chimneys — with burst, sphere, and ring shapes plus luminance-aware HDR bloom.
+- **Atmosphere & reflections**: Seamless 3D simplex-noise aurora sky, crisp rotated-square voxel snowfall, 8 warm paper-palette sky lanterns with smooth respawn fading, and a frozen lake with planar reflections.
+- **Custom shareable greetings**: Customize the header via URL query string, e.g. `?greeting=Happy+2027` (sanitized and length-capped in `src/App.tsx`).
+- **Performance & WebGL stability**:
+  - Code-split `SceneCanvas` with staged idle hydration and background chunk prefetching.
+  - Shared `BoxGeometry` and cached materials (`src/utils/threeCache.ts`), 6-neighbor hidden-voxel culling + baked crevice AO (`src/utils/voxelBuilder.ts`), and explicit `InstancedMesh` GPU buffer disposal.
+  - Curated village lighting budget + capped dynamic firework lights + zero-allocation ring-buffer particle simulation with idle short-circuiting.
+  - Adaptive DPR scaling (`DynamicResScaler`) with 60 Hz recovery hysteresis, tab-visibility stall guards, fixed-resolution lake reflector (preventing FBO VRAM leaks), and WebGL context-loss recovery overlay.
 
 ---
 
 ## Tech stack 🔧
 
-- React + TypeScript
-- Three.js + React Three Fiber (@react-three/fiber)
-- @react-three/drei and postprocessing helpers
-- Vite for dev server and build
-- Vitest for unit tests
-- ESLint + Prettier for code style
+- **UI & 3D**: React 19, TypeScript 6, Three.js (`0.187.x`), `@react-three/fiber`, `@react-three/drei`, `@react-three/postprocessing` (Bloom), Tailwind CSS v4
+- **Build & Dev**: Vite 8
+- **Testing & Quality**: Vitest 5 (30 unit test suites), Playwright (`tests/performance.spec.ts`), ESLint 9, Prettier 3
 
 ---
 
 ## Quick start ⚡
 
-**Prerequisites:** Node.js 24 LTS (>=24.15.0; enforced by `engines.node`)
+**Prerequisites:** Node.js 24 LTS (`>=24.15.0`, enforced by `engines.node`)
 
-1. Install dependencies
+1. Install dependencies:
 
 ```bash
 npm install
 ```
 
-1. Run the dev server
+2. Run the dev server:
 
 ```bash
 npm run dev
 # then open http://localhost:5173
 ```
 
-1. Build & preview
+3. Build & preview:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-1. Tests / lint / typecheck / format
+4. Tests, linting, typechecking & formatting:
 
 ```bash
 npm test
 npm run lint
 npm run typecheck
-npm run format
+npm run format:check
 ```
 
 ---
 
 ## Project layout 📁
 
-- `src/` — application source
-  - `App.tsx`, `main.tsx` — entry
-  - `components/` — scene components (e.g., `FireworksManager.tsx`, `SkyLantern.tsx`, `Environment.tsx`, `House.tsx`, `VoxelUtils.tsx`)
-  - `utils/` — fireworks & rocket logic (`fireworks.ts`, `rocket.ts`)
-- `tests/vitest/` — unit tests (`fireworks.test.ts`, `rocket.test.ts`)
-- `memory/` — project memory bank (requirements, designs, tasks, progress)
+```text
+voxel-celebration/
+├── public/                        # Voxel rocket favicon set & site.webmanifest
+├── src/
+│   ├── App.tsx                    # Entry UI, ?greeting= sanitization, lazy SceneCanvas
+│   ├── SceneCanvas.tsx            # R3F Canvas, staged idle hydration, WebGL context-loss handling
+│   ├── SceneWorld.tsx             # Seeded village layout, curated warm key lights, world composition
+│   ├── SceneAtmosphere.tsx        # AuroraSky, Snowfall, Stars, Cloud
+│   ├── SceneLanterns.tsx          # 8 floating warm sky lanterns
+│   ├── SceneControls.tsx          # OrbitControls (clamped zoom & auto-rotate)
+│   ├── ScenePostProcessing.tsx    # EffectComposer (multisampling=0) + mipmap Bloom
+│   ├── constants.ts               # Color palettes, VOXEL_SIZE, TERRAIN_STEP
+│   ├── components/                # R3F components (House, Environment, IceLake, LaunchPad,
+│   │                              # FireworksManager, ChimneySmoke, SkyLantern, AuroraSky,
+│   │                              # Snowfall, InstancedVoxels, VoxelModel, DynamicResScaler,
+│   │                              # SceneInteraction)
+│   └── utils/                     # Pure logic & procedural builders (voxelBuilder, voxelModels,
+│                                  # terrain, villageLayout, fireworks, rocket, rocketStore, threeCache)
+├── tests/
+│   ├── vitest/                    # Unit & R3F component test suites
+│   └── performance.spec.ts        # Playwright FPS baseline benchmark
+├── memory/                        # Project memory bank (context, patterns, designs, tasks, progress)
+└── .github/workflows/             # CI (ci.yml) & GitHub Pages deploy (deploy-pages.yml)
+```
 
 ---
 
 ## Development notes 💡
 
-- To change fireworks behaviour, edit `src/utils/fireworks.ts` and `src/components/FireworksManager.tsx`.
-- Keep visual changes performant: prefer instancing for repeated geometry and minimize per-frame allocations.
-- Add tests for deterministic logic in `tests/vitest/` when modifying particle/rocket behaviour.
+- Pure procedural builders and simulation helpers live in `src/utils/` so they stay deterministic and fast to unit test outside WebGL.
+- Prefer instancing (`InstancedVoxels`), shared geometry/materials (`src/utils/threeCache.ts`), and zero per-frame allocations inside `useFrame`.
+- When adding `InstancedMesh` components with `dispose={null}`, explicitly call `mesh.dispose()` in a `useEffect` cleanup so GPU instance buffers are freed without disposing shared geometry/materials.
+- Keep `IceLake`'s `MeshReflectorMaterial` `resolution` fixed (do not bind it to dynamic DPR) to avoid reallocating and leaking offscreen render targets.
 
 ---
 
 ## Deployment 🚀
 
-- This repository includes a GitHub Actions workflow at `.github/workflows/deploy-pages.yml` that builds the site via `npm run build`, uploads the generated `dist/` artifact with `actions/upload-pages-artifact@v3`, and deploys it using `actions/deploy-pages@v4`.
-- The workflow **runs when a tag matching `v*`** (for example `v1.0.0`) is pushed to the repository — a tag push will trigger a build and deployment.
-- Make sure your repository Pages settings allow deployments from GitHub Actions (the action will create a Pages deployment). If you prefer, you can protect the `github-pages` environment in repository settings.
-- After a successful deployment the site should be available at: `https://deadronos.github.io/voxel-celebration/` (production builds use the repo-path base).
-- The `vite` config is set so production builds will use the base `'/voxel-celebration/'` (the dev server still uses `/`).
+- `.github/workflows/deploy-pages.yml` builds the site on Node 24 via `npm run build`, uploads `dist/` with `actions/upload-pages-artifact@v5`, and deploys with `actions/deploy-pages@v5`.
+- Deployments trigger automatically when a tag matching `v*` (e.g. `v0.0.9`) is pushed.
+- Production builds use base `'/voxel-celebration/'` (dev server uses `'/'`), serving at `https://deadronos.github.io/voxel-celebration/`.
 
 ---
 
 ## Contributing 🤝
 
 1. Open an issue describing the feature or bug.
-2. Create a PR with a clear description and add tests for logic changes.
-3. Ensure `npm test`, `npm run lint`, and `npm run typecheck` pass locally before requesting review.
+2. Create a PR with a clear description and add/update tests in `tests/vitest/`.
+3. Ensure `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm run build` pass locally before requesting review.
 
-> Note: A minimal GitHub Actions CI workflow (`.github/workflows/ci.yml`) runs on pull requests and pushes to `main` to validate `lint`, `format:check`, `typecheck`, and `test` automatically.
+> Note: `.github/workflows/ci.yml` runs `lint`, `format:check`, `typecheck`, and `test` automatically on pull requests and pushes to `main`.
 
-1. Update `memory/` with designs or task notes for non-trivial changes.
+4. Update `memory/` for architectural decisions or major milestones.
 
 ---
 
 ## License & credits
 
-See `LICENSE` (if present) for license details. The project is inspired by voxel art and fireworks simulations.
+See `LICENSE` (if present) for license details. Inspired by voxel art and real-time WebGL fireworks simulations.

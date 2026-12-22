@@ -2,6 +2,11 @@
 
 **What works (current state):**
 
+- **v0.0.9 WebGL stability & GPU disposal hardening (PR #66, closes #65 & #58):** Fixed `IceLake` `MeshReflectorMaterial` VRAM leak (pinned `LAKE_REFLECT_RESOLUTION = 256`), hardened `DynamicResScaler` (`visibilitychange` guard, `2000ms` stall filter, `1.5×` DPR cap), set `EffectComposer` `multisampling={0}`, added explicit `InstancedMesh` buffer disposal (`InstancedVoxels`, `FireworksManager`, `ChimneySmoke`), and improved `webglcontextlost` recovery. Verified live 20+ minutes at a flat `22.6 MB` heap with zero crashes.
+- **v0.0.8 performance, visual polish & hygiene (PRs #62, #63, #64, closing #58, #59, #61):**
+  - 60 Hz DPR recovery hysteresis, curated 3-light village key budget + max 4 firework lights, and idle short-circuiting in `FireworksManager`.
+  - Seamless 3D simplex-noise `AuroraSky`, tuned fog `[20, 56]` & `maxDistance={44}`, luminance-aware firework bloom, 8 warm-palette sky lanterns with smooth fade bounds, and instanced `ChimneySmoke`.
+  - Reconciled `src/utils/fireworks.ts` with `FireworksManager`, cleaned repo hygiene, and re-enabled Playwright FPS baseline assertion. **30 test files / 128 unit tests passing.**
 - Finer-grained voxel visual rework (issue #43, branch `feat/visual-voxel-rework`): `VOXEL_SIZE = 0.25` discrete voxel models with hidden-voxel culling and crevice AO, carved foreground ice lake with wooden pier and snowmen, cobblestone paths, crisp rotated-square snowfall, scaled-down true-color firework bursts, and tuned lighting/bloom/2048 VSM shadows. Visually verified in browser with zero console errors.
 - The site ships a voxel rocket favicon (`public/favicon.svg` + PNG fallbacks + `site.webmanifest`); the previously dangling `/vite.svg` reference that 404'd on the deployed Pages site is gone, and `tests/vitest/indexHtmlAssets.test.ts` guards asset references in `index.html` and the manifest.
 - Dependencies refreshed to their 2026-10-17 latest (TASK015): Vitest 5.0.5, three 0.186.1, fiber 9.8.2, drei 10.7.9, postprocessing 3.2.0, react 19.3.1, vite 8.3.4, jsdom 30.1.3, prettier 3.9.10, playwright 1.64.1. The runtime baseline is now Node 24 LTS (`engines.node >=24.15.0`, CI + deploy on Node 24, `@types/node` ^24). `npm audit` reports 0 vulnerabilities, `npm ci` reproduces the tree, and the full validation suite plus a real-browser smoke test pass with no source changes required.
@@ -21,7 +26,7 @@
 - The 3D scene is code-split and lazy-loaded to improve initial page render time.
 - Scene hydration is staged (first-paint ground/sky, then world, atmosphere, lanterns, fireworks, postprocessing) with idle prefetching to keep startup smooth.
 - WebGL context loss handling and a lower initial DPR help reduce GPU pressure during load.
-- Ice lake reflections use a tuned reflector resolution (scaled by DPR) to reduce GPU cost.
+- Ice lake reflections use a fixed reflector resolution (`256`, decoupled from dynamic DPR) to prevent `MeshReflectorMaterial` offscreen FBO leaks.
 - Basic unit tests exist (Vitest) — `tests/vitest/constants.test.ts` verifies shared constants.
 - SceneCanvas coverage now exercises idle scheduling, context loss overlay behavior, and rocket add/remove flows.
 - Linting and formatting scripts are present (`eslint`, `prettier`).
