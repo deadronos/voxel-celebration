@@ -38,8 +38,8 @@ test('measure webgl performance', async ({ page }) => {
   const averageFps = fpsSamples.reduce((a, b) => a + b, 0) / fpsSamples.length;
   console.log(`Average FPS: ${averageFps}`);
 
-  // Basic assertion to ensure it's running reasonably well
-  // Note: In headless CI environments, FPS might be capped or erratic,
-  // but we want to establish a baseline.
-  // expect(averageFps).toBeGreaterThan(10);
+  // Basic assertion to ensure it's running reasonably well.
+  // Allow overriding in slower headless CI environments via PERF_MIN_FPS.
+  const minFps = Number(process.env.PERF_MIN_FPS ?? 10);
+  expect(averageFps).toBeGreaterThan(minFps);
 });
