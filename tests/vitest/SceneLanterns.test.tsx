@@ -11,7 +11,7 @@ vi.mock('@/components/SkyLantern', () => ({
   },
 }));
 
-import SceneLanterns from '@/SceneLanterns';
+import SceneLanterns, { SKY_LANTERNS } from '@/SceneLanterns';
 
 describe('SceneLanterns', () => {
   it('renders without crashing - happy path', () => {
@@ -19,12 +19,14 @@ describe('SceneLanterns', () => {
     expect(container.querySelector('group')).toBeTruthy();
   });
 
-  it('renders 3 lanterns at the expected positions', () => {
+  it('renders 8 lanterns at varied positions and altitudes', () => {
     lanternPositions.length = 0;
 
     render(<SceneLanterns />);
 
     const unique = Array.from(new Set(lanternPositions.map((p) => p.join(',')))).sort();
-    expect(unique).toEqual(['-5,5,-5', '0,12,8', '5,8,2']);
+    const expected = SKY_LANTERNS.map((p) => p.join(',')).sort();
+    expect(unique).toHaveLength(8);
+    expect(unique).toEqual(expected);
   });
 });

@@ -6,6 +6,7 @@ const houseProps: Array<Record<string, unknown>> = [];
 const streetLightProps: Array<Record<string, unknown>> = [];
 const treeProps: Array<Record<string, unknown>> = [];
 const bushProps: Array<Record<string, unknown>> = [];
+const chimneySmokeProps: Array<Record<string, unknown>> = [];
 let groundRendered = 0;
 
 vi.mock('@/components/Environment', () => ({
@@ -35,6 +36,13 @@ vi.mock('@/components/House', () => ({
   },
 }));
 
+vi.mock('@/components/ChimneySmoke', () => ({
+  ChimneySmoke: (props: Record<string, unknown>) => {
+    chimneySmokeProps.push(props);
+    return <div data-testid="chimney-smoke" />;
+  },
+}));
+
 vi.mock('@/components/IceLake', () => ({
   IceLake: () => <div data-testid="icelake" />,
 }));
@@ -58,6 +66,7 @@ describe('SceneWorld', () => {
     streetLightProps.length = 0;
     treeProps.length = 0;
     bushProps.length = 0;
+    chimneySmokeProps.length = 0;
     groundRendered = 0;
 
     const callback = vi.fn();
@@ -83,5 +92,7 @@ describe('SceneWorld', () => {
     expect(container.querySelectorAll('pointlight')).toHaveLength(3);
 
     expect(houseProps.every((p) => p.onShootRocket === callback)).toBe(true);
+    expect(chimneySmokeProps).toHaveLength(1);
+    expect((chimneySmokeProps[0].houses as unknown[]).length).toBe(5);
   });
 });
