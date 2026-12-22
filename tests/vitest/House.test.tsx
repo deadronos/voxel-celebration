@@ -7,8 +7,13 @@ vi.mock('@react-three/fiber', () => ({
   useFrame: vi.fn(),
 }));
 
+const instancedCalls: Array<{ instances: unknown[]; material?: unknown }> = [];
+
 vi.mock('@/components/InstancedVoxels', () => ({
-  InstancedVoxels: () => null,
+  InstancedVoxels: ({ instances, material }: { instances: unknown[]; material?: unknown }) => {
+    instancedCalls.push({ instances, material });
+    return null;
+  },
 }));
 
 vi.mock('@/utils/threeCache', () => ({
@@ -20,6 +25,7 @@ import House from '@/components/House';
 
 describe('House', () => {
   beforeEach(() => {
+    instancedCalls.length = 0;
     vi.restoreAllMocks();
     vi.useFakeTimers();
   });
@@ -77,11 +83,13 @@ describe('House', () => {
     expect(launchPos.z).toBeCloseTo(-1, 6);
     expect(color).toBeTruthy();
 
-    // If any windows are lit, there is a glow pointLight
-    expect(container.querySelector('pointlight')).toBeTruthy();
+    // Emissive window instances provide the warm glow without per-house pointLights
+    expect(instancedCalls.length).toBe(2);
+    expect(instancedCalls[1].instances.length).toBeGreaterThan(0);
+    expect(container.querySelector('pointlight')).toBeFalsy();
   });
 
-  it('does not render glow light when all windows are dark', () => {
+  it('renders without a per-house pointLight when all windows are dark', () => {
     const onShootRocket = vi.fn();
     const randomSpy = vi.spyOn(Math, 'random');
 

@@ -2,25 +2,25 @@ import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SkyLantern } from '@/components/SkyLantern';
-import type { Group, PointLight } from 'three';
+import type { Group } from 'three';
 
 describe('SkyLantern', () => {
   it('has proper displayName for debugging', () => {
     expect(SkyLantern.displayName).toBe('SkyLantern');
   });
 
-  it('moves upward and updates light intensity on frames', async () => {
-    // Make randomOffset/speed deterministic and remove per-frame noise
+  it('moves upward and sways on frames without a per-instance pointLight', async () => {
+    // Make randomOffset/speed deterministic
     vi.spyOn(Math, 'random')
       .mockReturnValueOnce(0) // randomOffset
-      .mockReturnValueOnce(0) // speed (0.5)
-      .mockReturnValue(0.5); // per-frame flicker noise
+      .mockReturnValueOnce(0); // speed (0.5)
 
     const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 0, 0]} />);
     const groupNode = renderer.scene.findByType('Group');
-    const lightNode = renderer.scene.findByType('PointLight');
+    const pointLights = renderer.scene.findAllByType('PointLight');
     const group = groupNode.instance as unknown as Group;
-    const light = lightNode.instance as unknown as PointLight;
+
+    expect(pointLights).toHaveLength(0);
 
     const y0 = group.position.y;
 
@@ -28,9 +28,7 @@ describe('SkyLantern', () => {
       await renderer.advanceFrames(2, 1);
     });
 
-    // SkyLantern applies upward speed twice per frame
     expect(group.position.y).toBeGreaterThan(y0);
-    expect(light.intensity).toBeGreaterThan(0);
 
     await renderer.unmount();
   });

@@ -20,6 +20,32 @@ function SceneWorldComponent({ onShootRocket, seed }: SceneWorldProps) {
 
   return (
     <group position={[0, -2, 0]}>
+      {/* Curated warm village key lights (replaces per-instance pointLights for shader performance) */}
+      <pointLight
+        position={[layout.squareCenter[0], 4.5, layout.squareCenter[1]]}
+        intensity={6.5}
+        distance={24}
+        decay={2}
+        color="#ffcf86"
+        castShadow={false}
+      />
+      <pointLight
+        position={[-8.5, 4.0, -5.5]}
+        intensity={4.5}
+        distance={20}
+        decay={2}
+        color="#ffb74d"
+        castShadow={false}
+      />
+      <pointLight
+        position={[8.5, 4.0, -5.5]}
+        intensity={4.5}
+        distance={20}
+        decay={2}
+        color="#ffb74d"
+        castShadow={false}
+      />
+
       <Ground layout={layout} />
       <IceLake />
       <VillageDetails layout={layout} />

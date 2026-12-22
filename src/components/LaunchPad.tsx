@@ -46,15 +46,6 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
           />
         ) : null}
       </VoxelModel>
-
-      {/* Platform beacon light */}
-      <pointLight
-        position={[0, 1.4, 0]}
-        intensity={hovered ? 5 : 2}
-        distance={6}
-        color={hovered ? '#00ffff' : '#ffaa00'}
-        decay={2}
-      />
     </group>
   );
 };

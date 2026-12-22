@@ -128,7 +128,7 @@ function Scene({
         color="#44e0ff"
         angle={0.85}
         penumbra={0.6}
-        castShadow={enableShadows}
+        castShadow={false}
       />
 
       {!enableWorld && <FirstPaintGround />}

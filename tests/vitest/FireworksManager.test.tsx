@@ -2,7 +2,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { type InstancedMesh, Vector3 } from 'three';
+import { Clock, type InstancedMesh, Vector3 } from 'three';
 import { rocketStore } from '@/utils/rocketStore';
 
 type StepRocketPosition = (
@@ -123,6 +123,92 @@ describe('FireworksManager', () => {
 
     expect(rocketMesh?.count).toBe(51);
 
+    await renderer.unmount();
+  });
+
+  it('caps pooled rocket pointLights to 4', async () => {
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    const pointLights = renderer.scene.findAllByType('PointLight');
+    expect(pointLights).toHaveLength(4);
+
+    await renderer.unmount();
+  });
+
+  it('short-circuits GPU buffer uploads when idle and after particles expire', async () => {
+    let simTime = 1;
+    const clockSpy = vi.spyOn(Clock.prototype, 'getElapsedTime').mockImplementation(() => simTime);
+
+    let stepCalls = 0;
+    stepRocketPositionMock.mockImplementation(() => {
+      stepCalls++;
+      return { newY: 10, exploded: stepCalls === 1 };
+    });
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      await Promise.resolve();
+    });
+
+    const meshes = renderer.scene
+      .findAll((n: any) => isInstancedMesh(n.instance))
+      .map((node: any) => node.instance as InstancedMesh);
+    const particleMesh = meshes.find((m: InstancedMesh) => m.instanceMatrix.count === 8000)!;
+    const rocketMesh = meshes.find((m: InstancedMesh) => m.instanceMatrix.count === 256)!;
+
+    // Reset initial version counters after mount
+    const initialParticleMatrixVer = particleMesh.instanceMatrix.version;
+    const initialRocketMatrixVer = rocketMesh.instanceMatrix.version;
+
+    // Idle frames should not trigger GPU buffer uploads
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.016;
+      await renderer.advanceFrames(3, 0.016);
+    });
+
+    expect(particleMesh.instanceMatrix.version).toBe(initialParticleMatrixVer);
+    expect(rocketMesh.instanceMatrix.version).toBe(initialRocketMatrixVer);
+
+    // Spawn and explode a rocket -> should upload active explosion particles immediately
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(0, 0, 0), '#ffaa00');
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.016;
+      await renderer.advanceFrames(1, 0.016);
+    });
+
+    expect(particleMesh.count).toBeGreaterThan(0);
+    expect(particleMesh.instanceMatrix.version).toBeGreaterThan(initialParticleMatrixVer);
+
+    // Advance past max particle lifetime (> 2.0s) so active -> idle transition flushes count=0
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 3.0;
+      await renderer.advanceFrames(1, 0.016);
+    });
+
+    expect(particleMesh.count).toBe(0);
+    expect(rocketMesh.count).toBe(0);
+
+    const idleParticleMatrixVer = particleMesh.instanceMatrix.version;
+    const idleRocketMatrixVer = rocketMesh.instanceMatrix.version;
+
+    // Subsequent idle frames must not upload again
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.016;
+      await renderer.advanceFrames(3, 0.016);
+    });
+
+    expect(particleMesh.instanceMatrix.version).toBe(idleParticleMatrixVer);
+    expect(rocketMesh.instanceMatrix.version).toBe(idleRocketMatrixVer);
+
+    clockSpy.mockRestore();
     await renderer.unmount();
   });
 });
