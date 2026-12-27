@@ -31,6 +31,12 @@ class RocketStore {
     this.notify();
   }
 
+  clear() {
+    if (this.rockets.length === 0) return;
+    this.rockets = [];
+    this.notify();
+  }
+
   private notify() {
     this.listeners.forEach((l) => l(this.rockets));
   }

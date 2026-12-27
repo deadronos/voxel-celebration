@@ -168,6 +168,14 @@ describe('House', () => {
     vi.advanceTimersByTime(60_000);
     expect(onShootRocket).not.toHaveBeenCalled();
 
+    // visibilitychange while paused must not schedule or fire any rockets
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(60_000);
+    expect(onShootRocket).not.toHaveBeenCalled();
+
     rerender(<House position={[0, 0, 0]} onShootRocket={onShootRocket} paused={false} />);
     vi.advanceTimersByTime(4900);
     expect(onShootRocket).not.toHaveBeenCalled();

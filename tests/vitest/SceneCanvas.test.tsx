@@ -296,6 +296,12 @@ describe('SceneCanvas', () => {
       expect(queryByTestId('scene-world')).toHaveAttribute('data-paused', 'false');
     });
 
+    // Queue an active rocket before context loss; it must be cleared on loss and stay gone on restore
+    act(() => {
+      rocketStore.addRocket(new THREE.Vector3(0, 0, 0), '#ff0000');
+    });
+    expect(rocketStore.getRockets()).toHaveLength(1);
+
     fireEvent(canvas, new Event('webglcontextlost', { cancelable: true, bubbles: true }));
 
     await waitFor(() => {
@@ -304,6 +310,7 @@ describe('SceneCanvas', () => {
       expect(queryByTestId('scene-post')).toBeNull();
       expect(queryByTestId('fireworks')).toBeNull();
       expect(queryByTestId('scene-world')).toHaveAttribute('data-paused', 'true');
+      expect(rocketStore.getRockets()).toHaveLength(0);
     });
 
     // Suppress rocket launches while context is lost
@@ -326,6 +333,7 @@ describe('SceneCanvas', () => {
       expect(queryByTestId('fireworks')).toBeTruthy();
       expect(queryByTestId('scene-world')).toHaveAttribute('data-paused', 'false');
     });
+    expect(queryByTestId('rocket-count')).toHaveTextContent('0');
   });
 
   it('adds and removes rockets (happy path + remove-on-empty edge case) and suppresses when hidden', async () => {

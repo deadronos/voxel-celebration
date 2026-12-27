@@ -119,6 +119,9 @@ function Scene({
 
   useEffect(() => {
     contextLostRef.current = contextLost;
+    if (contextLost) {
+      rocketStore.clear();
+    }
   }, [contextLost]);
 
   const handleShootRocket = useCallback((pos: Vector3, color: string) => {
