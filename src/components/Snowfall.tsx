@@ -7,7 +7,7 @@ const RANGE = 60; // Spread of snow
 
 const vertexShader = `
   uniform float time;
-  uniform float range;
+  uniform float uPixelRatio;
   attribute float speed;
   attribute float aSize;
   varying float vOpacity;
@@ -32,8 +32,8 @@ const vertexShader = `
     vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
     gl_Position = projectionMatrix * mvPosition;
 
-    // Crisp fine voxel snowflake size
-    gl_PointSize = clamp(aSize * (280.0 / -mvPosition.z), 1.5, 6.0);
+    // Crisp fine voxel snowflake size scaled by device pixel ratio
+    gl_PointSize = clamp(aSize * (280.0 / -mvPosition.z) * uPixelRatio, 1.5 * uPixelRatio, 6.0 * uPixelRatio);
 
     // Gentle tumble angle per flake
     vAngle = time * (0.6 + speed * 0.4) + float(gl_VertexID);
@@ -85,7 +85,7 @@ export const Snowfall: FC = () => {
   const uniforms = useMemo(
     () => ({
       time: { value: 0 },
-      range: { value: RANGE },
+      uPixelRatio: { value: 1 },
     }),
     []
   );
@@ -93,6 +93,9 @@ export const Snowfall: FC = () => {
   useFrame((state) => {
     if (materialRef.current) {
       materialRef.current.uniforms.time.value = state.clock.getElapsedTime();
+      const rawDpr = state.gl?.getPixelRatio?.();
+      materialRef.current.uniforms.uPixelRatio.value =
+        typeof rawDpr === 'number' && Number.isFinite(rawDpr) && rawDpr > 0 ? rawDpr : 1;
     }
   });
 

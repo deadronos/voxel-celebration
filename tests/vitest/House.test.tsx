@@ -3,8 +3,20 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render } from '@testing-library/react';
 import * as THREE from 'three';
 
+const { useFrameCallbacks, mockClonedMaterial, sharedEmissiveMaterial } = vi.hoisted(() => {
+  const cloned = { color: { setRGB: vi.fn() }, dispose: vi.fn(), kind: 'clonedEmissiveMaterial' };
+  const shared = { clone: vi.fn(() => cloned), kind: 'mockEmissiveMaterial' };
+  return {
+    useFrameCallbacks: [] as Array<(state: { clock: { getElapsedTime: () => number } }) => void>,
+    mockClonedMaterial: cloned,
+    sharedEmissiveMaterial: shared,
+  };
+});
+
 vi.mock('@react-three/fiber', () => ({
-  useFrame: vi.fn(),
+  useFrame: vi.fn((cb: (state: { clock: { getElapsedTime: () => number } }) => void) => {
+    useFrameCallbacks.push(cb);
+  }),
 }));
 
 const instancedCalls: Array<{ instances: unknown[]; material?: unknown }> = [];
@@ -18,7 +30,7 @@ vi.mock('@/components/InstancedVoxels', () => ({
 
 vi.mock('@/utils/threeCache', () => ({
   getVoxelMaterial: () => ({ kind: 'mockMaterial' }),
-  getFireworksParticleMaterial: () => ({ kind: 'mockEmissiveMaterial' }),
+  getFireworksParticleMaterial: () => sharedEmissiveMaterial,
 }));
 
 import House from '@/components/House';
@@ -26,6 +38,10 @@ import House from '@/components/House';
 describe('House', () => {
   beforeEach(() => {
     instancedCalls.length = 0;
+    useFrameCallbacks.length = 0;
+    sharedEmissiveMaterial.clone.mockClear();
+    mockClonedMaterial.color.setRGB.mockClear();
+    mockClonedMaterial.dispose.mockClear();
     vi.restoreAllMocks();
     vi.useFakeTimers();
   });
@@ -182,5 +198,38 @@ describe('House', () => {
 
     vi.advanceTimersByTime(200);
     expect(onShootRocket).toHaveBeenCalledTimes(1);
+  });
+
+  it('clones the emissive material for hearth flicker, skips when paused/hidden, and disposes on unmount', () => {
+    const onShootRocket = vi.fn();
+    vi.spyOn(Math, 'random').mockReturnValue(0.8);
+
+    const { unmount } = render(<House position={[0, 0, 0]} onShootRocket={onShootRocket} />);
+    expect(sharedEmissiveMaterial.clone).toHaveBeenCalledTimes(1);
+    expect(instancedCalls[1].material).toBe(mockClonedMaterial);
+
+    const frameCb = useFrameCallbacks[useFrameCallbacks.length - 1];
+    frameCb({ clock: { getElapsedTime: () => 1.5 } });
+    expect(mockClonedMaterial.color.setRGB).toHaveBeenCalledTimes(1);
+
+    // Hidden skips flicker updates
+    mockClonedMaterial.color.setRGB.mockClear();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    frameCb({ clock: { getElapsedTime: () => 2.0 } });
+    expect(mockClonedMaterial.color.setRGB).not.toHaveBeenCalled();
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    unmount();
+    expect(mockClonedMaterial.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips hearth flicker while paused', () => {
+    const onShootRocket = vi.fn();
+    vi.spyOn(Math, 'random').mockReturnValue(0.8);
+
+    render(<House position={[0, 0, 0]} onShootRocket={onShootRocket} paused />);
+    const frameCb = useFrameCallbacks[useFrameCallbacks.length - 1];
+    frameCb({ clock: { getElapsedTime: () => 1.5 } });
+    expect(mockClonedMaterial.color.setRGB).not.toHaveBeenCalled();
   });
 });

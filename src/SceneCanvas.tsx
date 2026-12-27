@@ -4,7 +4,7 @@ import type { Vector3 } from 'three';
 
 import { DynamicResScaler } from './components/DynamicResScaler';
 import { WORLD_OFFSET_Y } from './constants';
-import { rocketStore } from './utils/rocketStore';
+import { rocketStore, type AddRocketOptions } from './utils/rocketStore';
 
 const SceneWorld = lazy(() => import('./SceneWorld'));
 const SceneAtmosphere = lazy(() => import('./SceneAtmosphere'));
@@ -139,23 +139,93 @@ function Scene({
 }: SceneProps) {
   const enableShadows = enableWorld && !contextLost;
   const contextLostRef = useRef(contextLost);
+  const salvoTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const [shadowBakeVersion, setShadowBakeVersion] = useState(0);
+
+  const clearSalvoTimers = useCallback(() => {
+    salvoTimersRef.current.forEach((timerId) => clearTimeout(timerId));
+    salvoTimersRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearSalvoTimers();
+    };
+  }, [clearSalvoTimers]);
 
   useEffect(() => {
     contextLostRef.current = contextLost;
     if (contextLost) {
+      clearSalvoTimers();
       rocketStore.clear();
     }
-  }, [contextLost]);
+  }, [clearSalvoTimers, contextLost]);
 
   const handleWorldReady = useCallback(() => {
     setShadowBakeVersion((v) => v + 1);
   }, []);
 
-  const handleShootRocket = useCallback((pos: Vector3, color: string) => {
-    if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) return;
-    rocketStore.addRocket(pos, color);
-  }, []);
+  const handleShootRocket = useCallback(
+    (pos: Vector3, color: string, options?: AddRocketOptions) => {
+      if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) return;
+
+      if (options?.tier === 'mega') {
+        const secondaryColor = options.secondaryColor ?? '#00ffff';
+        const heroShape = options.shape ?? 'double-ring';
+
+        // t = 0ms: center mega hero shell
+        rocketStore.addRocket(pos.clone(), color, {
+          ...options,
+          tier: 'mega',
+          shape: heroShape,
+          secondaryColor,
+          driftX: 0,
+          driftZ: 0,
+          targetHeight: options.targetHeight ?? 15 + Math.random() * 2,
+        });
+
+        const scheduleCompanion = (delayMs: number, spawn: () => void) => {
+          const timerId = setTimeout(() => {
+            salvoTimersRef.current.delete(timerId);
+            if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) {
+              return;
+            }
+            spawn();
+          }, delayMs);
+          salvoTimersRef.current.add(timerId);
+        };
+
+        // t = 140ms: left companion mega shell
+        scheduleCompanion(140, () => {
+          rocketStore.addRocket(pos.clone(), secondaryColor, {
+            tier: 'mega',
+            shape: Math.random() > 0.5 ? 'strobe' : 'peony',
+            secondaryColor: color,
+            driftX: -2.2,
+            driftZ: -0.4,
+            targetHeight: 12.5 + Math.random() * 2,
+          });
+        });
+
+        // t = 280ms: right companion mega shell
+        scheduleCompanion(280, () => {
+          rocketStore.addRocket(pos.clone(), '#ffd166', {
+            tier: 'mega',
+            shape: Math.random() > 0.5 ? 'willow' : 'strobe',
+            secondaryColor: color,
+            driftX: 2.2,
+            driftZ: 0.4,
+            targetHeight: 12.5 + Math.random() * 2,
+          });
+        });
+
+        return;
+      }
+
+      rocketStore.addRocket(pos, color, options);
+    },
+    []
+  );
 
   return (
     <>

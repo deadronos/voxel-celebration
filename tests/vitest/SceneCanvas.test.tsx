@@ -3,13 +3,13 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { rocketStore } from '@/utils/rocketStore';
+import { rocketStore, type AddRocketOptions } from '@/utils/rocketStore';
 import { RocketData } from '@/types';
 import { act } from 'react';
 
 const { sceneWorldPropsHistory, mockShadowMap } = vi.hoisted(() => ({
   sceneWorldPropsHistory: [] as Array<{
-    onShootRocket: (pos: THREE.Vector3, color: string) => void;
+    onShootRocket: (pos: THREE.Vector3, color: string, options?: AddRocketOptions) => void;
     paused?: boolean;
     onWorldReady?: () => void;
   }>,
@@ -66,7 +66,7 @@ vi.mock('../../src/components/DynamicResScaler', () => ({ DynamicResScaler: () =
 
 vi.mock('../../src/SceneWorld', () => ({
   default: (props: {
-    onShootRocket: (pos: THREE.Vector3, color: string) => void;
+    onShootRocket: (pos: THREE.Vector3, color: string, options?: AddRocketOptions) => void;
     paused?: boolean;
     onWorldReady?: () => void;
   }) => {
@@ -80,6 +80,18 @@ vi.mock('../../src/SceneWorld', () => ({
           }}
         >
           Shoot
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            props.onShootRocket(new THREE.Vector3(0, 1, 0), '#ff3300', {
+              tier: 'mega',
+              shape: 'double-ring',
+              secondaryColor: '#00ffff',
+            });
+          }}
+        >
+          ShootMega
         </button>
         <button
           type="button"
@@ -540,5 +552,85 @@ describe('SceneCanvas', () => {
     });
     expect(mockShadowMap.autoUpdate).toBe(false);
     expect(mockShadowMap.needsUpdate).toBe(true);
+  });
+
+  it('launches a 3-rocket staggered fan salvo for mega shots and cancels pending timers on context loss or unmount', async () => {
+    vi.useFakeTimers();
+    const callbacks: Array<() => void> = [];
+    setIdleCallbackCapture(callbacks);
+
+    const { container, unmount } = render(<SceneCanvas />);
+    const canvas = container.querySelector('canvas');
+    if (!canvas) throw new Error('Expected a canvas element');
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    await act(async () => {
+      callbacks.slice(1).forEach((cb) => cb());
+      await flushMicrotasks();
+    });
+
+    const shoot = sceneWorldPropsHistory[sceneWorldPropsHistory.length - 1].onShootRocket;
+
+    // Trigger mega salvo
+    act(() => {
+      shoot(new THREE.Vector3(0, 1, 0), '#ff3300', {
+        tier: 'mega',
+        shape: 'double-ring',
+        secondaryColor: '#00ffff',
+      });
+    });
+
+    // t=0ms: hero shell immediately launched
+    expect(rocketStore.getRockets()).toHaveLength(1);
+    expect(rocketStore.getRockets()[0].tier).toBe('mega');
+    expect(rocketStore.getRockets()[0].driftX).toBe(0);
+    expect(rocketStore.getRockets()[0].driftZ).toBe(0);
+
+    // t=140ms: left companion shell
+    act(() => {
+      vi.advanceTimersByTime(140);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(2);
+    expect(rocketStore.getRockets()[1].driftX).toBeCloseTo(-2.2, 5);
+    expect(rocketStore.getRockets()[1].driftZ).toBeCloseTo(-0.4, 5);
+
+    // t=280ms: right companion shell
+    act(() => {
+      vi.advanceTimersByTime(140);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(3);
+    expect(rocketStore.getRockets()[2].driftX).toBeCloseTo(2.2, 5);
+    expect(rocketStore.getRockets()[2].driftZ).toBeCloseTo(0.4, 5);
+
+    // Cancel pending salvo timers on webglcontextlost
+    rocketStore.clear();
+    act(() => {
+      shoot(new THREE.Vector3(0, 1, 0), '#ff3300', { tier: 'mega' });
+    });
+    expect(rocketStore.getRockets()).toHaveLength(1);
+
+    fireEvent(canvas, new Event('webglcontextlost', { cancelable: true, bubbles: true }));
+    expect(rocketStore.getRockets()).toHaveLength(0);
+
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(0);
+
+    // Restore context, fire another salvo, and verify unmount cancels pending timers
+    fireEvent(canvas, new Event('webglcontextrestored', { bubbles: true }));
+    act(() => {
+      shoot(new THREE.Vector3(0, 1, 0), '#ff3300', { tier: 'mega' });
+    });
+    expect(rocketStore.getRockets()).toHaveLength(1);
+    rocketStore.clear();
+
+    unmount();
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(0);
   });
 });

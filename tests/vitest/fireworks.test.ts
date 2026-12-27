@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  applyCoolingColor,
+  computeParticleDisplacement,
   createParticleRingState,
   deactivateParticleAt,
+  FIREWORKS_GRAVITY,
   getExplosionBrightness,
+  integrateDragFactor,
   MAX_EXPLOSION_BRIGHTNESS,
   MIN_EXPLOSION_BRIGHTNESS,
+  pickShellShape,
   spawnExplosionParticles,
   spawnTrailParticle,
   type RandomFn,
@@ -32,6 +37,12 @@ describe('createParticleRingState', () => {
     expect(state.startTime).toHaveLength(16);
     expect(state.duration).toHaveLength(16);
     expect(state.baseScale).toHaveLength(16);
+    expect(state.drag).toBeInstanceOf(Float32Array);
+    expect(state.drag).toHaveLength(16);
+    expect(state.gravityScale).toBeInstanceOf(Float32Array);
+    expect(state.gravityScale).toHaveLength(16);
+    expect(state.twinkle).toBeInstanceOf(Float32Array);
+    expect(state.twinkle).toHaveLength(16);
     expect(state.activeIndices).toBeInstanceOf(Int32Array);
     expect(state.activeIndices).toHaveLength(16);
     expect(state.activePos).toBeInstanceOf(Int32Array);
@@ -274,5 +285,167 @@ describe('active index tracking and deactivateParticleAt', () => {
     expect(state.activePos[1]).toBe(0);
     expect(state.activePos[3]).toBe(-1);
     expect(state.startTime[3]).toBe(-1000);
+  });
+});
+
+describe('aerodynamic drag physics', () => {
+  it('integrateDragFactor matches ballistic limit at zero drag and exponential decay for positive drag', () => {
+    expect(integrateDragFactor(1.5, 0)).toBeCloseTo(1.5, 6);
+    expect(integrateDragFactor(1.5, 1e-5)).toBeCloseTo(1.5, 6);
+    expect(integrateDragFactor(1.0, 2.0)).toBeCloseTo((1 - Math.exp(-2)) / 2, 6);
+    expect(integrateDragFactor(0, 2.0)).toBe(0);
+  });
+
+  it('computeParticleDisplacement reduces to exact ballistic motion at zero drag and decelerates with drag', () => {
+    const out = new THREE.Vector3();
+
+    computeParticleDisplacement(10, 5, -4, 1.0, 0, 1.0, out);
+    expect(out.x).toBeCloseTo(10, 6);
+    expect(out.y).toBeCloseTo(5 - 0.5 * FIREWORKS_GRAVITY, 6);
+    expect(out.z).toBeCloseTo(-4, 6);
+
+    const dragged = new THREE.Vector3();
+    computeParticleDisplacement(10, 5, -4, 1.0, 1.5, 0.5, dragged);
+    const d = (1 - Math.exp(-1.5)) / 1.5;
+    const gTerm = (1.0 - d) / 1.5;
+    expect(dragged.x).toBeCloseTo(10 * d, 6);
+    expect(dragged.y).toBeCloseTo(5 * d - FIREWORKS_GRAVITY * 0.5 * gTerm, 6);
+    expect(dragged.z).toBeCloseTo(-4 * d, 6);
+    // Horizontal travel is strictly shorter under aerodynamic drag
+    expect(dragged.x).toBeLessThan(out.x);
+  });
+});
+
+describe('applyCoolingColor', () => {
+  it('applies hot ignition flash, holds saturated peak hue, cools blue->green->red to exact zero', () => {
+    const out = new THREE.Color();
+
+    // Ignition flash at progress = 0 lifts peak > base and adds white-core G/B
+    applyCoolingColor(4.0, 0.5, 0.5, 0, 0, 1, 0, out);
+    expect(out.r).toBeGreaterThan(4.0);
+    expect(out.g).toBeGreaterThan(0.5);
+    expect(out.b).toBeGreaterThan(0.5);
+
+    // Peak hue window holds exact stored HDR color
+    applyCoolingColor(4.0, 2.0, 1.0, 0.3, 0.5, 1, 0, out);
+    expect(out.r).toBeCloseTo(4.0, 5);
+    expect(out.g).toBeCloseTo(2.0, 5);
+    expect(out.b).toBeCloseTo(1.0, 5);
+
+    // Cooling window fades blue fastest, then green, letting red linger as warm ember
+    applyCoolingColor(4.0, 4.0, 4.0, 0.8, 1.2, 1, 0, out);
+    expect(out.r).toBeGreaterThan(out.g);
+    expect(out.g).toBeGreaterThan(out.b);
+    expect(out.b).toBeGreaterThan(0);
+
+    // Exact zero at progress >= 1
+    applyCoolingColor(4.0, 4.0, 4.0, 1.0, 2.0, 1, 1.0, out);
+    expect(out.r).toBe(0);
+    expect(out.g).toBe(0);
+    expect(out.b).toBe(0);
+  });
+
+  it('applies deterministic shimmer when twinkle > 0', () => {
+    const a = new THREE.Color();
+    const b = new THREE.Color();
+
+    applyCoolingColor(3.0, 3.0, 3.0, 0.5, 0.4, 2, 1.0, a);
+    applyCoolingColor(3.0, 3.0, 3.0, 0.5, 0.4 + Math.PI / 28, 2, 1.0, b);
+    expect(a.r).not.toBeCloseTo(b.r, 3);
+  });
+});
+
+describe('pickShellShape and festive shell types', () => {
+  it('selects weighted shapes for standard and mega tiers', () => {
+    expect(pickShellShape(() => 0.1)).toBe('peony');
+    expect(pickShellShape(() => 0.4)).toBe('ring');
+    expect(pickShellShape(() => 0.6)).toBe('willow');
+    expect(pickShellShape(() => 0.8)).toBe('double-ring');
+    expect(pickShellShape(() => 0.9)).toBe('strobe');
+
+    expect(pickShellShape(() => 0.1, 'mega')).toBe('double-ring');
+    expect(pickShellShape(() => 0.5, 'mega')).toBe('willow');
+    expect(pickShellShape(() => 0.75, 'mega')).toBe('strobe');
+    expect(pickShellShape(() => 0.95, 'mega')).toBe('peony');
+  });
+
+  it('spawns peony, willow, double-ring, strobe, and mega particle counts with expected physics params', () => {
+    const state = createParticleRingState(1000);
+    const origin = new THREE.Vector3(0, 10, 0);
+
+    spawnExplosionParticles(state, origin, '#ff3366', 1.0, {
+      shape: 'peony',
+      count: 10,
+      random: () => 0.5,
+    });
+    expect(state.drag[1]).toBeCloseTo(1.65, 5);
+    expect(state.gravityScale[1]).toBeCloseTo(0.75, 5);
+    expect(state.twinkle[1]).toBe(0);
+
+    spawnExplosionParticles(state, origin, '#ffaa00', 1.0, {
+      shape: 'willow',
+      count: 10,
+      random: () => 0.5,
+    });
+    const willowSlot = 11;
+    expect(state.drag[willowSlot]).toBeCloseTo(0.95, 5);
+    expect(state.gravityScale[willowSlot]).toBeCloseTo(0.42, 5);
+    expect(state.twinkle[willowSlot]).toBeCloseTo(0.25, 5);
+    expect(state.duration[willowSlot]).toBeGreaterThanOrEqual(2.1);
+    expect(state.duration[willowSlot]).toBeLessThanOrEqual(2.75);
+
+    spawnExplosionParticles(state, origin, '#ff0000', 1.0, {
+      shape: 'double-ring',
+      secondaryColor: '#00ffff',
+      count: 10,
+      random: () => 0.5,
+    });
+    // Outer ring (6 slots: 21..26) vs inner ring (4 slots: 27..30)
+    const outerSpeed = Math.hypot(
+      state.velocity[21 * 3],
+      state.velocity[21 * 3 + 1],
+      state.velocity[21 * 3 + 2]
+    );
+    const innerSpeed = Math.hypot(
+      state.velocity[27 * 3],
+      state.velocity[27 * 3 + 1],
+      state.velocity[27 * 3 + 2]
+    );
+    expect(outerSpeed).toBeGreaterThan(innerSpeed);
+    expect(state.color[21 * 3]).toBeGreaterThan(state.color[21 * 3 + 2]); // red outer
+    expect(state.color[27 * 3 + 2]).toBeGreaterThan(state.color[27 * 3]); // cyan inner
+
+    spawnExplosionParticles(state, origin, '#ffffff', 1.0, {
+      shape: 'strobe',
+      count: 10,
+      random: () => 0.5,
+    });
+    const strobeSlot = 31;
+    expect(state.drag[strobeSlot]).toBeCloseTo(2.0, 5);
+    expect(state.gravityScale[strobeSlot]).toBeCloseTo(0.5, 5);
+    expect(state.twinkle[strobeSlot]).toBe(1.0);
+    expect(state.duration[strobeSlot]).toBeGreaterThanOrEqual(1.8);
+    expect(state.duration[strobeSlot]).toBeLessThanOrEqual(2.35);
+
+    // Mega default count is in [200, 269]
+    const megaWritten = spawnExplosionParticles(state, origin, '#ff00ff', 2.0, {
+      tier: 'mega',
+      shape: 'willow',
+      random: () => 0.5,
+    });
+    expect(megaWritten).toBe(235);
+    expect(state.duration[state.cursor]).toBeGreaterThanOrEqual(2.5);
+    expect(state.duration[state.cursor]).toBeLessThanOrEqual(3.2);
+
+    // Mega trail particles are larger, brighter, and carry drag/gravity defaults
+    const trailSlot = spawnTrailParticle(state, origin, '#ff0000', 3.0, {
+      isMega: true,
+      random: () => 0.5,
+    });
+    expect(state.drag[trailSlot]).toBeCloseTo(1.2, 5);
+    expect(state.gravityScale[trailSlot]).toBeCloseTo(1.0, 5);
+    expect(state.twinkle[trailSlot]).toBe(0);
+    expect(state.color[trailSlot * 3]).toBeCloseTo(2.2 * 1.4, 5);
+    expect(state.baseScale[trailSlot]).toBeCloseTo(0.13, 5);
   });
 });

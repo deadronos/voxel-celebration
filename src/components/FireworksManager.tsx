@@ -5,9 +5,12 @@ import { MAX_FRAME_DELTA } from '@/constants';
 import { rocketStore } from '@/utils/rocketStore';
 import { stepRocketPosition } from '@/utils/rocket';
 import {
+  applyCoolingColor,
+  computeParticleDisplacement,
   createParticleRingState,
   deactivateParticleAt,
   getExplosionBrightness,
+  pickShellShape,
   spawnExplosionParticles,
   spawnTrailParticle,
   type ParticleRingState,
@@ -23,7 +26,52 @@ export { getExplosionBrightness };
 const MAX_PARTICLES = 8000;
 const MAX_ROCKETS = 256;
 const MAX_LIGHTS = 4;
-const GRAVITY = 9.8 * 0.8;
+const STANDARD_ROCKET_SPEED = 15;
+const MEGA_ROCKET_SPEED = 17.5;
+const TRAIL_INTERVAL = 0.025;
+const MAX_TRAIL_SPAWNS_PER_FRAME = 3;
+
+const STANDARD_FLASH_PEAK = 28;
+const STANDARD_FLASH_DURATION = 0.65;
+const MEGA_FLASH_PEAK = 36;
+const MEGA_FLASH_DURATION = 0.9;
+
+interface RocketFlightState {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  trailAccumulator: number;
+}
+
+interface FlashSlot {
+  active: boolean;
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  g: number;
+  b: number;
+  startTime: number;
+  duration: number;
+  peakIntensity: number;
+}
+
+function createFlashPool(): FlashSlot[] {
+  return Array.from({ length: MAX_LIGHTS }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    r: 1,
+    g: 1,
+    b: 1,
+    startTime: 0,
+    duration: STANDARD_FLASH_DURATION,
+    peakIntensity: STANDARD_FLASH_PEAK,
+  }));
+}
 
 const RocketMaterial = getVoxelMaterial({
   emissive: '#ffffff',
@@ -38,9 +86,14 @@ export const FireworksManager: FC = () => {
   const simTimeRef = useRef(0);
   const hasLiveParticlesRef = useRef(false);
   const hadActiveRocketsRef = useRef(false);
+  const hasActiveFlashesRef = useRef(false);
+  const hadActiveFlashesRef = useRef(false);
 
-  // Track visual Y positions to avoid mutating props directly
-  const yPositionsRef = useRef<Map<string, number>>(new Map());
+  // Track visual flight states (position, drift, trail accumulator) without mutating rocket props
+  const flightStatesRef = useRef<Map<string, RocketFlightState>>(new Map());
+
+  // Fixed pre-allocated pool of decaying explosion flash point lights
+  const flashPoolRef = useRef<FlashSlot[]>(createFlashPool());
 
   // CPU-side particle state (ring buffer)
   const particleStateRef = useRef<ParticleRingState>(createParticleRingState(MAX_PARTICLES));
@@ -49,6 +102,7 @@ export const FireworksManager: FC = () => {
   const tempParticle = useMemo(() => new THREE.Object3D(), []);
   const tempColor = useMemo(() => new THREE.Color(), []);
   const tempExplosionPos = useMemo(() => new THREE.Vector3(), []);
+  const tempDisp = useMemo(() => new THREE.Vector3(), []);
 
   // Initialize the particle mesh to all-dead state
   useLayoutEffect(() => {
@@ -79,13 +133,41 @@ export const FireworksManager: FC = () => {
     };
   }, []);
 
-  const addExplosion = (position: THREE.Vector3, color: string) => {
-    spawnExplosionParticles(particleStateRef.current, position, color, simTimeRef.current);
-    hasLiveParticlesRef.current = true;
+  const triggerFlash = (position: THREE.Vector3, color: string, isMega: boolean, time: number) => {
+    const pool = flashPoolRef.current;
+    let targetIdx = -1;
+    let oldestIdx = 0;
+    let oldestStart = Infinity;
+
+    for (let i = 0; i < pool.length; i++) {
+      const slot = pool[i];
+      if (!slot.active) {
+        targetIdx = i;
+        break;
+      }
+      if (slot.startTime < oldestStart) {
+        oldestStart = slot.startTime;
+        oldestIdx = i;
+      }
+    }
+
+    const slot = pool[targetIdx !== -1 ? targetIdx : oldestIdx];
+    tempColor.set(color);
+    slot.active = true;
+    slot.x = position.x;
+    slot.y = position.y;
+    slot.z = position.z;
+    slot.r = tempColor.r;
+    slot.g = tempColor.g;
+    slot.b = tempColor.b;
+    slot.startTime = time;
+    slot.duration = isMega ? MEGA_FLASH_DURATION : STANDARD_FLASH_DURATION;
+    slot.peakIntensity = isMega ? MEGA_FLASH_PEAK : STANDARD_FLASH_PEAK;
+    hasActiveFlashesRef.current = true;
   };
 
-  const addTrailParticle = (position: THREE.Vector3, color: string) => {
-    spawnTrailParticle(particleStateRef.current, position, color, simTimeRef.current);
+  const addTrailParticle = (position: THREE.Vector3, color: string, isMega: boolean) => {
+    spawnTrailParticle(particleStateRef.current, position, color, simTimeRef.current, { isMega });
     hasLiveParticlesRef.current = true;
   };
 
@@ -105,8 +187,14 @@ export const FireworksManager: FC = () => {
     // Safety: cap rocket count to buffer size
     const activeRocketCount = Math.min(rockets.length, MAX_ROCKETS);
 
-    // Short-circuit completely when idle (no rockets, no live particles, and cleanup already flushed)
-    if (activeRocketCount === 0 && !hadActiveRocketsRef.current && !hasLiveParticlesRef.current) {
+    // Short-circuit completely when idle (no rockets, no live particles, no active flashes, and cleanup flushed)
+    if (
+      activeRocketCount === 0 &&
+      !hadActiveRocketsRef.current &&
+      !hasLiveParticlesRef.current &&
+      !hasActiveFlashesRef.current &&
+      !hadActiveFlashesRef.current
+    ) {
       return;
     }
 
@@ -116,62 +204,117 @@ export const FireworksManager: FC = () => {
       // Process rockets
       for (let i = 0; i < activeRocketCount; i++) {
         const rocket = rockets[i];
+        const isMega = rocket.tier === 'mega';
+        const speed = isMega ? MEGA_ROCKET_SPEED : STANDARD_ROCKET_SPEED;
 
-        // Get or initialize current Y
-        let currentY = yPositionsRef.current.get(rocket.id);
-        if (currentY === undefined) {
-          currentY = rocket.position.y;
-          yPositionsRef.current.set(rocket.id, currentY);
+        let flight = flightStatesRef.current.get(rocket.id);
+        if (flight === undefined) {
+          flight = {
+            x: rocket.position.x,
+            y: rocket.position.y,
+            z: rocket.position.z,
+            vx: rocket.driftX ?? 0,
+            vz: rocket.driftZ ?? 0,
+            trailAccumulator: 0,
+          };
+          flightStatesRef.current.set(rocket.id, flight);
         }
 
-        const { newY, exploded } = stepRocketPosition(currentY, 15, dt, rocket.targetHeight);
-        tempRocket.position.set(rocket.position.x, newY, rocket.position.z);
-        if (!exploded) addTrailParticle(tempRocket.position, rocket.color);
-        yPositionsRef.current.set(rocket.id, newY);
+        const { newY, exploded } = stepRocketPosition(flight.y, speed, dt, rocket.targetHeight);
+        flight.x += flight.vx * dt;
+        flight.y = newY;
+        flight.z += flight.vz * dt;
 
-        // Update Matrix
-        tempRocket.position.set(rocket.position.x, newY, rocket.position.z);
-        tempRocket.scale.set(0.24, 0.56, 0.24);
+        tempRocket.position.set(flight.x, newY, flight.z);
+        tempRocket.rotation.set(Math.atan2(flight.vz, speed), 0, -Math.atan2(flight.vx, speed));
+        tempRocket.scale.set(isMega ? 0.3 : 0.24, isMega ? 0.7 : 0.56, isMega ? 0.3 : 0.24);
         tempRocket.updateMatrix();
         rocketMesh.setMatrixAt(i, tempRocket.matrix);
+
+        // Time-accumulator trails with per-frame cap
+        if (!exploded) {
+          flight.trailAccumulator += dt;
+          let spawns = 0;
+          while (flight.trailAccumulator >= TRAIL_INTERVAL && spawns < MAX_TRAIL_SPAWNS_PER_FRAME) {
+            flight.trailAccumulator -= TRAIL_INTERVAL;
+            addTrailParticle(tempRocket.position, rocket.color, isMega);
+            spawns++;
+          }
+          if (flight.trailAccumulator >= TRAIL_INTERVAL) {
+            flight.trailAccumulator %= TRAIL_INTERVAL;
+          }
+        }
 
         // Update Color
         tempColor.set(rocket.color);
         rocketMesh.setColorAt(i, tempColor);
 
-        // Sync point lights (limited pool)
-        if (i < MAX_LIGHTS) {
-          const light = lightRefs.current[i];
-          if (light) {
-            light.position.set(rocket.position.x, newY, rocket.position.z);
-            light.color.set(rocket.color);
-            light.intensity = 15;
-          }
-        }
-
         if (exploded) {
-          tempExplosionPos.set(rocket.position.x, newY, rocket.position.z);
-          addExplosion(tempExplosionPos, rocket.color);
-          yPositionsRef.current.delete(rocket.id);
+          tempExplosionPos.set(flight.x, newY, flight.z);
+          const shape = rocket.shape ?? pickShellShape(Math.random, rocket.tier);
+          spawnExplosionParticles(
+            particleStateRef.current,
+            tempExplosionPos,
+            rocket.color,
+            simTimeRef.current,
+            {
+              shape,
+              tier: rocket.tier,
+              secondaryColor: rocket.secondaryColor,
+            }
+          );
+          hasLiveParticlesRef.current = true;
+          triggerFlash(tempExplosionPos, rocket.color, isMega, simTimeRef.current);
+          flightStatesRef.current.delete(rocket.id);
           rocketStore.removeRocket(rocket.id);
         }
-      }
-
-      // Hide remaining lights
-      for (let i = activeRocketCount; i < MAX_LIGHTS; i++) {
-        const light = lightRefs.current[i];
-        if (light) light.intensity = 0;
       }
 
       rocketMesh.instanceMatrix.needsUpdate = true;
       if (rocketMesh.instanceColor) rocketMesh.instanceColor.needsUpdate = true;
 
-      // Cleanup stale entries in yPositionsRef
-      if (activeRocketCount === 0 && yPositionsRef.current.size > 0) {
-        yPositionsRef.current.clear();
+      // Cleanup stale entries in flightStatesRef
+      if (activeRocketCount === 0 && flightStatesRef.current.size > 0) {
+        flightStatesRef.current.clear();
       }
 
       hadActiveRocketsRef.current = activeRocketCount > 0;
+    }
+
+    // Update decaying explosion flash lights
+    if (hasActiveFlashesRef.current || hadActiveFlashesRef.current) {
+      const pool = flashPoolRef.current;
+      let anyActive = false;
+
+      for (let i = 0; i < MAX_LIGHTS; i++) {
+        const slot = pool[i];
+        const light = lightRefs.current[i];
+
+        if (!slot.active) {
+          if (light) light.intensity = 0;
+          continue;
+        }
+
+        const age = uTime - slot.startTime;
+        const t = age / slot.duration;
+
+        if (t >= 1) {
+          slot.active = false;
+          if (light) light.intensity = 0;
+          continue;
+        }
+
+        anyActive = true;
+        if (light) {
+          const clampedT = Math.max(t, 0);
+          light.position.set(slot.x, slot.y, slot.z);
+          light.color.setRGB(slot.r, slot.g, slot.b);
+          light.intensity = slot.peakIntensity * Math.exp(-5.0 * clampedT) * (1 - clampedT);
+        }
+      }
+
+      hadActiveFlashesRef.current = hasActiveFlashesRef.current;
+      hasActiveFlashesRef.current = anyActive;
     }
 
     if (hasLiveParticlesRef.current) {
@@ -196,26 +339,46 @@ export const FireworksManager: FC = () => {
         }
 
         const progress = age / duration;
-        const scale = particle.baseScale[slot] * (1 - progress);
+        // Fuller scale curve: holds crisp size through peak before tapering smoothly to 0
+        let scaleCurve: number;
+        if (progress < 0.12) {
+          scaleCurve = 0.85 + 0.25 * (progress / 0.12);
+        } else if (progress < 0.55) {
+          scaleCurve = 1.1 - 0.15 * ((progress - 0.12) / 0.43);
+        } else {
+          scaleCurve = 0.95 * Math.pow(1 - (progress - 0.55) / 0.45, 0.85);
+        }
+        const scale = particle.baseScale[slot] * scaleCurve;
         const o3 = slot * 3;
 
-        const px = particle.startPosition[o3] + particle.velocity[o3] * age;
-        const py =
-          particle.startPosition[o3 + 1] +
-          particle.velocity[o3 + 1] * age -
-          0.5 * GRAVITY * age * age;
-        const pz = particle.startPosition[o3 + 2] + particle.velocity[o3 + 2] * age;
+        computeParticleDisplacement(
+          particle.velocity[o3],
+          particle.velocity[o3 + 1],
+          particle.velocity[o3 + 2],
+          age,
+          particle.drag[slot],
+          particle.gravityScale[slot],
+          tempDisp
+        );
 
-        tempParticle.position.set(px, py, pz);
+        tempParticle.position.set(
+          particle.startPosition[o3] + tempDisp.x,
+          particle.startPosition[o3 + 1] + tempDisp.y,
+          particle.startPosition[o3 + 2] + tempDisp.z
+        );
         tempParticle.scale.set(scale, scale, scale);
         tempParticle.updateMatrix();
         particleMesh.setMatrixAt(write, tempParticle.matrix);
 
-        tempColor.setRGB(
+        applyCoolingColor(
           particle.color[o3],
           particle.color[o3 + 1],
           particle.color[o3 + 2],
-          THREE.LinearSRGBColorSpace
+          progress,
+          age,
+          slot,
+          particle.twinkle[slot],
+          tempColor
         );
         particleMesh.setColorAt(write, tempColor);
         write++;
@@ -250,7 +413,7 @@ export const FireworksManager: FC = () => {
           ref={(el) => {
             lightRefs.current[i] = el;
           }}
-          distance={10}
+          distance={28}
           decay={2}
           intensity={0}
         />

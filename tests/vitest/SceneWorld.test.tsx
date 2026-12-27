@@ -92,7 +92,11 @@ describe('SceneWorld', () => {
     // Curated village key lights replace per-instance pointLights
     expect(container.querySelectorAll('pointlight')).toHaveLength(3);
 
-    const houseCallback = houseProps[0].onShootRocket as (pos: Vector3, color: string) => void;
+    const houseCallback = houseProps[0].onShootRocket as (
+      pos: Vector3,
+      color: string,
+      options?: { tier?: string; shape?: string; secondaryColor?: string }
+    ) => void;
     expect(typeof houseCallback).toBe('function');
     expect(houseCallback).not.toBe(callback);
     expect(houseProps.every((p) => p.onShootRocket === houseCallback)).toBe(true);
@@ -103,14 +107,21 @@ describe('SceneWorld', () => {
     const localPos = new Vector3(3, 7, -4);
     houseCallback(localPos, '#ff00ff');
     expect(callback).toHaveBeenCalledTimes(1);
-    const [worldPos, color] = callback.mock.calls[0] as [Vector3, string];
+    const [worldPos, color, opts] = callback.mock.calls[0] as [Vector3, string, unknown];
     expect(worldPos).not.toBe(localPos);
     expect(worldPos.x).toBe(3);
     expect(worldPos.y).toBe(7 + WORLD_OFFSET_Y);
     expect(worldPos.z).toBe(-4);
     expect(color).toBe('#ff00ff');
+    expect(opts).toBeUndefined();
     // Original local Vector3 must remain unmutated
     expect(localPos.y).toBe(7);
+
+    // Optional 3rd options argument is forwarded untouched
+    const megaOptions = { tier: 'mega', shape: 'double-ring', secondaryColor: '#00ffff' };
+    houseCallback(localPos, '#ff3300', megaOptions);
+    expect(callback).toHaveBeenCalledTimes(2);
+    expect(callback.mock.calls[1][2]).toBe(megaOptions);
 
     expect(chimneySmokeProps).toHaveLength(1);
     expect((chimneySmokeProps[0].houses as unknown[]).length).toBe(5);

@@ -100,11 +100,18 @@ describe('LaunchPad', () => {
 
     expect(stopPropagation).toHaveBeenCalledTimes(1);
     expect(onShootMega).toHaveBeenCalledTimes(1);
-    const [launchPos, color] = onShootMega.mock.calls[0] as [Vector3, string];
+    const [launchPos, color, options] = onShootMega.mock.calls[0] as [
+      Vector3,
+      string,
+      { tier?: string; shape?: string; secondaryColor?: string },
+    ];
     expect(launchPos.x).toBe(2);
     expect(launchPos.y).toBeCloseTo(2.8, 6);
     expect(launchPos.z).toBe(-3);
     expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(options?.tier).toBe('mega');
+    expect(['double-ring', 'willow', 'strobe', 'peony']).toContain(options?.shape);
+    expect(options?.secondaryColor).toMatch(/^#[0-9a-f]{6}$/i);
 
     await renderer.unmount();
   });
