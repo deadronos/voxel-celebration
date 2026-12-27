@@ -7,11 +7,13 @@ import { rocketStore } from '@/utils/rocketStore';
 import { RocketData } from '@/types';
 import { act } from 'react';
 
-const { sceneWorldPropsHistory } = vi.hoisted(() => ({
+const { sceneWorldPropsHistory, mockShadowMap } = vi.hoisted(() => ({
   sceneWorldPropsHistory: [] as Array<{
     onShootRocket: (pos: THREE.Vector3, color: string) => void;
     paused?: boolean;
+    onWorldReady?: () => void;
   }>,
+  mockShadowMap: { autoUpdate: true, needsUpdate: false },
 }));
 
 // SceneCanvas's children are normally rendered by the R3F reconciler (not into the DOM).
@@ -20,8 +22,15 @@ const { sceneWorldPropsHistory } = vi.hoisted(() => ({
 vi.mock('@react-three/fiber', async () => {
   const ReactModule: typeof React = await import('react');
 
-  type ThreeState = { gl: { domElement: HTMLCanvasElement | null } };
-  const ThreeContext = ReactModule.createContext<ThreeState>({ gl: { domElement: null } });
+  type ThreeState = {
+    gl: {
+      domElement: HTMLCanvasElement | null;
+      shadowMap: { autoUpdate: boolean; needsUpdate: boolean };
+    };
+  };
+  const ThreeContext = ReactModule.createContext<ThreeState>({
+    gl: { domElement: null, shadowMap: mockShadowMap },
+  });
 
   const Canvas = ({ children }: { children?: React.ReactNode }) => {
     const hostRef = ReactModule.useRef<HTMLDivElement | null>(null);
@@ -35,7 +44,7 @@ vi.mock('@react-three/fiber', async () => {
     }, [domElement]);
 
     return (
-      <ThreeContext.Provider value={{ gl: { domElement } }}>
+      <ThreeContext.Provider value={{ gl: { domElement, shadowMap: mockShadowMap } }}>
         <div>
           <div ref={hostRef} />
           {children}
@@ -59,6 +68,7 @@ vi.mock('../../src/SceneWorld', () => ({
   default: (props: {
     onShootRocket: (pos: THREE.Vector3, color: string) => void;
     paused?: boolean;
+    onWorldReady?: () => void;
   }) => {
     sceneWorldPropsHistory.push(props);
     return (
@@ -70,6 +80,14 @@ vi.mock('../../src/SceneWorld', () => ({
           }}
         >
           Shoot
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            props.onWorldReady?.();
+          }}
+        >
+          WorldReady
         </button>
       </div>
     );
@@ -208,6 +226,8 @@ describe('scheduleIdle', () => {
 describe('SceneCanvas', () => {
   beforeEach(() => {
     sceneWorldPropsHistory.length = 0;
+    mockShadowMap.autoUpdate = true;
+    mockShadowMap.needsUpdate = false;
     rocketStore.getRockets().forEach((r) => rocketStore.removeRocket(r.id));
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   });
@@ -412,5 +432,70 @@ describe('SceneCanvas', () => {
       // Let any microtasks from dynamic imports flush.
       await Promise.resolve();
     });
+  });
+
+  it('disables shadow autoUpdate on mount, bakes on world ready and restore, and keeps onWorldReady stable', async () => {
+    vi.useFakeTimers();
+    const callbacks: Array<() => void> = [];
+    setIdleCallbackCapture(callbacks);
+
+    const { container, getByRole, queryByTestId } = render(<SceneCanvas />);
+    const canvas = container.querySelector('canvas');
+    if (!canvas) throw new Error('Expected a canvas element');
+
+    // Disables continuous shadow re-baking on mount without triggering an early bake
+    expect(mockShadowMap.autoUpdate).toBe(false);
+    expect(mockShadowMap.needsUpdate).toBe(false);
+
+    // Hydrate staged modules (SceneWorld mounts, but hasn't fired onWorldReady yet)
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    vi.useRealTimers();
+    await act(async () => {
+      callbacks.slice(1).forEach((cb) => cb());
+      await flushMicrotasks();
+    });
+
+    await waitFor(() => {
+      expect(queryByTestId('scene-world')).toBeTruthy();
+    });
+    expect(mockShadowMap.needsUpdate).toBe(false);
+
+    // Firing onWorldReady triggers a single shadow map bake
+    await act(async () => {
+      getByRole('button', { name: 'WorldReady' }).click();
+    });
+    expect(mockShadowMap.autoUpdate).toBe(false);
+    expect(mockShadowMap.needsUpdate).toBe(true);
+
+    // Simulate WebGL consuming the bake, then another layout update re-bakes
+    mockShadowMap.needsUpdate = false;
+    await act(async () => {
+      getByRole('button', { name: 'WorldReady' }).click();
+    });
+    expect(mockShadowMap.needsUpdate).toBe(true);
+
+    // Losing context must not schedule a bake
+    mockShadowMap.needsUpdate = false;
+    fireEvent(canvas, new Event('webglcontextlost', { cancelable: true, bubbles: true }));
+    await waitFor(() => {
+      expect(queryByTestId('scene-world')).toHaveAttribute('data-paused', 'true');
+    });
+    expect(mockShadowMap.needsUpdate).toBe(false);
+
+    // Restoring context re-bakes the static shadow map once
+    fireEvent(canvas, new Event('webglcontextrestored', { bubbles: true }));
+    await waitFor(() => {
+      expect(queryByTestId('scene-world')).toHaveAttribute('data-paused', 'false');
+    });
+    expect(mockShadowMap.autoUpdate).toBe(false);
+    expect(mockShadowMap.needsUpdate).toBe(true);
+
+    // onWorldReady must stay referentially stable across renders/transitions
+    expect(sceneWorldPropsHistory.length).toBeGreaterThanOrEqual(2);
+    const firstReady = sceneWorldPropsHistory[0].onWorldReady;
+    expect(typeof firstReady).toBe('function');
+    expect(sceneWorldPropsHistory.every((p) => p.onWorldReady === firstReady)).toBe(true);
   });
 });

@@ -69,4 +69,56 @@ describe('voxelBuilder', () => {
     );
     expect(baseVoxel?.color).not.toBe('#ffffff');
   });
+
+  it('supports full integer range [-2048, 2047] and normalizes -0 to 0', () => {
+    const grid = new VoxelGrid();
+    grid.set(-2048, -2048, -2048, '#112233');
+    grid.set(2047, 2047, 2047, '#445566');
+    grid.set(-0, 0, -0, '#abcdef');
+
+    expect(grid.get(-2048, -2048, -2048)?.color).toBe('#112233');
+    expect(grid.get(2047, 2047, 2047)?.color).toBe('#445566');
+    expect(grid.get(0, 0, 0)?.color).toBe('#abcdef');
+    expect(grid.size).toBe(3);
+
+    const out = grid.toInstances({ voxelSize: 1, cullHidden: true, ambientOcclusion: true });
+    expect(out.solid).toHaveLength(3);
+    expect(out.solid.map((v) => v.position)).toEqual([
+      [-2048, -2048, -2048],
+      [2047, 2047, 2047],
+      [0, 0, 0],
+    ]);
+  });
+
+  it('throws RangeError for coordinates outside [-2048, 2047]', () => {
+    const grid = new VoxelGrid();
+    expect(() => grid.set(-2049, 0, 0, '#ffffff')).toThrow(RangeError);
+    expect(() => grid.set(0, 2048, 0, '#ffffff')).toThrow(RangeError);
+    expect(() => grid.get(0, 0, -2049)).toThrow(RangeError);
+    expect(() => grid.has(2048, 0, 0)).toThrow(RangeError);
+    expect(() => grid.remove(0, -2049, 0)).toThrow(RangeError);
+  });
+
+  it('culls and applies ambient occlusion accurately across negative coordinates', () => {
+    const grid = new VoxelGrid();
+    grid.fillBox(-3, -3, -3, -1, -1, -1, '#ffffff');
+
+    const culled = grid.toInstances({
+      voxelSize: 0.25,
+      cullHidden: true,
+      ambientOcclusion: true,
+      aoStrength: 0.3,
+    });
+    expect(culled.solid).toHaveLength(26);
+
+    const center = culled.solid.find(
+      (v) => v.position[0] === -0.5 && v.position[1] === -0.5 && v.position[2] === -0.5
+    );
+    expect(center).toBeUndefined();
+
+    const lowerCorner = culled.solid.find(
+      (v) => v.position[0] === -0.75 && v.position[1] === -0.75 && v.position[2] === -0.75
+    );
+    expect(lowerCorner?.color).not.toBe('#ffffff');
+  });
 });

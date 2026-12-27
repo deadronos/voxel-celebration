@@ -5,16 +5,13 @@ import { getFireworksParticleMaterial, getVoxelMaterial } from '@/utils/threeCac
 import {
   buildBushVoxels,
   buildGroundVoxels,
+  buildStaticVillagePropsVoxels,
   buildStreetLightVoxels,
   buildTreeVoxels,
   buildVillageDetailsVoxels,
+  positionSeed,
 } from '@/utils/voxelModels';
 import { DEFAULT_VILLAGE_LAYOUT, type VillageLayout } from '@/utils/villageLayout';
-
-function positionSeed(position: readonly [number, number, number], offset: number): number {
-  const [x, y, z] = position;
-  return Math.abs(Math.round(x * 31 + y * 17 + z * 53 + offset)) || offset;
-}
 
 const TreeComponent: FC<{
   position: readonly [number, number, number];
@@ -72,7 +69,7 @@ StreetLight.displayName = 'StreetLight';
 
 const GroundComponent: FC<{ layout?: VillageLayout }> = ({ layout = DEFAULT_VILLAGE_LAYOUT }) => {
   const { solid } = useMemo(() => buildGroundVoxels(layout), [layout]);
-  return <VoxelModel instances={solid} />;
+  return <VoxelModel instances={solid} castShadow={false} receiveShadow={true} />;
 };
 
 export const Ground = memo(GroundComponent);
@@ -111,3 +108,43 @@ const VillageDetailsComponent: FC<{ layout?: VillageLayout }> = ({
 
 export const VillageDetails = memo(VillageDetailsComponent);
 VillageDetails.displayName = 'VillageDetails';
+
+const StaticVillagePropsComponent: FC<{ layout?: VillageLayout }> = ({
+  layout = DEFAULT_VILLAGE_LAYOUT,
+}) => {
+  const { solid, glowEmissive, lampEmissive } = useMemo(
+    () => buildStaticVillagePropsVoxels(layout),
+    [layout]
+  );
+
+  const glowMaterial = useMemo(() => getFireworksParticleMaterial(), []);
+  const lampMaterial = useMemo(
+    () => getVoxelMaterial({ emissive: '#fffacd', emissiveIntensity: 0.8 }),
+    []
+  );
+
+  return (
+    <>
+      <InstancedVoxels instances={solid} />
+      {glowEmissive.length > 0 ? (
+        <InstancedVoxels
+          instances={glowEmissive}
+          material={glowMaterial}
+          castShadow={false}
+          receiveShadow={false}
+        />
+      ) : null}
+      {lampEmissive.length > 0 ? (
+        <InstancedVoxels
+          instances={lampEmissive}
+          material={lampMaterial}
+          castShadow={false}
+          receiveShadow={false}
+        />
+      ) : null}
+    </>
+  );
+};
+
+export const StaticVillageProps = memo(StaticVillagePropsComponent);
+StaticVillageProps.displayName = 'StaticVillageProps';

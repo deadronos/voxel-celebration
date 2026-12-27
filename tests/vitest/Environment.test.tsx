@@ -2,7 +2,12 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
-const instancedCalls: Array<{ instances: unknown; material?: unknown }> = [];
+const instancedCalls: Array<{
+  instances: unknown;
+  material?: unknown;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}> = [];
 const getVoxelMaterialSpy = vi.fn((args: unknown) => {
   void args;
   return { kind: 'mockMaterial' };
@@ -10,8 +15,18 @@ const getVoxelMaterialSpy = vi.fn((args: unknown) => {
 const getFireworksParticleMaterialSpy = vi.fn(() => ({ kind: 'mockEmissiveMaterial' }));
 
 vi.mock('@/components/InstancedVoxels', () => ({
-  InstancedVoxels: ({ instances, material }: { instances: unknown; material?: unknown }) => {
-    instancedCalls.push({ instances, material });
+  InstancedVoxels: ({
+    instances,
+    material,
+    castShadow,
+    receiveShadow,
+  }: {
+    instances: unknown;
+    material?: unknown;
+    castShadow?: boolean;
+    receiveShadow?: boolean;
+  }) => {
+    instancedCalls.push({ instances, material, castShadow, receiveShadow });
     return <div data-testid="instanced" />;
   },
 }));
@@ -21,7 +36,14 @@ vi.mock('@/utils/threeCache', () => ({
   getFireworksParticleMaterial: () => getFireworksParticleMaterialSpy(),
 }));
 
-import { Tree, StreetLight, Ground, Bush, VillageDetails } from '@/components/Environment';
+import {
+  Tree,
+  StreetLight,
+  Ground,
+  Bush,
+  VillageDetails,
+  StaticVillageProps,
+} from '@/components/Environment';
 
 afterEach(() => {
   instancedCalls.length = 0;
@@ -70,10 +92,12 @@ describe('StreetLight', () => {
 });
 
 describe('Ground', () => {
-  it('renders finely terraced terrain voxels', () => {
+  it('renders finely terraced terrain voxels without self-casting shadows', () => {
     render(<Ground />);
     const count = (instancedCalls[0]?.instances as unknown[])?.length ?? 0;
     expect(count).toBeGreaterThan(1000);
+    expect(instancedCalls[0]?.castShadow).toBe(false);
+    expect(instancedCalls[0]?.receiveShadow).toBe(true);
   });
 
   it('renders with memoization (displayName is set)', () => {
@@ -104,5 +128,38 @@ describe('VillageDetails', () => {
 
   it('renders with memoization (displayName is set)', () => {
     expect(VillageDetails.displayName).toBe('VillageDetails');
+  });
+});
+
+describe('StaticVillageProps', () => {
+  it('batches solid, glow emissive, and lamp emissive layers with expected materials and shadow flags', () => {
+    render(<StaticVillageProps />);
+
+    expect(instancedCalls).toHaveLength(3);
+
+    const [solidCall, glowCall, lampCall] = instancedCalls;
+    expect((solidCall.instances as unknown[]).length).toBeGreaterThan(1000);
+    expect(solidCall.material).toBeUndefined();
+    expect(solidCall.castShadow).toBeUndefined();
+    expect(solidCall.receiveShadow).toBeUndefined();
+
+    expect((glowCall.instances as unknown[]).length).toBeGreaterThan(0);
+    expect(glowCall.material).toEqual({ kind: 'mockEmissiveMaterial' });
+    expect(glowCall.castShadow).toBe(false);
+    expect(glowCall.receiveShadow).toBe(false);
+
+    expect((lampCall.instances as unknown[]).length).toBeGreaterThan(0);
+    expect(lampCall.material).toEqual({ kind: 'mockMaterial' });
+    expect(lampCall.castShadow).toBe(false);
+    expect(lampCall.receiveShadow).toBe(false);
+
+    expect(getFireworksParticleMaterialSpy).toHaveBeenCalledTimes(1);
+    expect(getVoxelMaterialSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ emissive: '#fffacd', emissiveIntensity: 0.8 })
+    );
+  });
+
+  it('renders with memoization (displayName is set)', () => {
+    expect(StaticVillageProps.displayName).toBe('StaticVillageProps');
   });
 });

@@ -21,6 +21,9 @@ export type ParticleRingState = {
   startTime: Float32Array;
   duration: Float32Array;
   baseScale: Float32Array;
+  activeIndices: Int32Array;
+  activePos: Int32Array;
+  activeCount: number;
 };
 
 export interface SpawnExplosionOptions {
@@ -36,6 +39,9 @@ export interface SpawnTrailOptions {
 export function createParticleRingState(capacity: number): ParticleRingState {
   const startTime = new Float32Array(capacity);
   startTime.fill(-1000);
+  const activeIndices = new Int32Array(capacity);
+  const activePos = new Int32Array(capacity);
+  activePos.fill(-1);
   return {
     capacity,
     cursor: 0,
@@ -45,7 +51,31 @@ export function createParticleRingState(capacity: number): ParticleRingState {
     startTime,
     duration: new Float32Array(capacity),
     baseScale: new Float32Array(capacity),
+    activeIndices,
+    activePos,
+    activeCount: 0,
   };
+}
+
+function activateParticleSlot(state: ParticleRingState, slot: number): void {
+  if (state.activePos[slot] !== -1) return;
+  const pos = state.activeCount++;
+  state.activeIndices[pos] = slot;
+  state.activePos[slot] = pos;
+}
+
+export function deactivateParticleAt(state: ParticleRingState, activeIdx: number): void {
+  if (activeIdx < 0 || activeIdx >= state.activeCount) return;
+  const lastIdx = state.activeCount - 1;
+  const removedSlot = state.activeIndices[activeIdx];
+  if (activeIdx !== lastIdx) {
+    const movedSlot = state.activeIndices[lastIdx];
+    state.activeIndices[activeIdx] = movedSlot;
+    state.activePos[movedSlot] = activeIdx;
+  }
+  state.activePos[removedSlot] = -1;
+  state.startTime[removedSlot] = -1000;
+  state.activeCount = lastIdx;
 }
 
 /**
@@ -146,6 +176,7 @@ export function spawnExplosionParticles(
     state.duration[cursor] = 1.5 + rand() * 0.5;
     state.baseScale[cursor] = 0.14 + rand() * 0.14;
     state.startTime[cursor] = spawnTime;
+    activateParticleSlot(state, cursor);
   }
 
   state.cursor = cursor;
@@ -180,6 +211,7 @@ export function spawnTrailParticle(
   state.duration[cursor] = 0.4 + rand() * 0.4;
   state.baseScale[cursor] = 0.06 + rand() * 0.06;
   state.startTime[cursor] = spawnTime;
+  activateParticleSlot(state, cursor);
 
   state.cursor = cursor;
   return cursor;

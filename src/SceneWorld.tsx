@@ -1,7 +1,7 @@
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo } from 'react';
 import { Vector3 } from 'three';
 
-import { Ground, Tree, StreetLight, Bush, VillageDetails } from './components/Environment';
+import { Ground, StaticVillageProps } from './components/Environment';
 import { IceLake } from './components/IceLake';
 import House from './components/House';
 import { ChimneySmoke } from './components/ChimneySmoke';
@@ -13,13 +13,23 @@ type SceneWorldProps = {
   onShootRocket: (startPos: Vector3, color: string) => void;
   seed?: number;
   paused?: boolean;
+  onWorldReady?: () => void;
 };
 
-function SceneWorldComponent({ onShootRocket, seed, paused = false }: SceneWorldProps) {
+function SceneWorldComponent({
+  onShootRocket,
+  seed,
+  paused = false,
+  onWorldReady,
+}: SceneWorldProps) {
   const layout = useMemo(() => {
     const chosenSeed = seed ?? Math.floor(Math.random() * 0xffffffff);
     return generateVillageLayout(chosenSeed);
   }, [seed]);
+
+  useEffect(() => {
+    onWorldReady?.();
+  }, [layout, onWorldReady]);
 
   const handleShootFromWorld = useCallback(
     (localPos: Vector3, color: string) => {
@@ -58,7 +68,7 @@ function SceneWorldComponent({ onShootRocket, seed, paused = false }: SceneWorld
 
       <Ground layout={layout} />
       <IceLake />
-      <VillageDetails layout={layout} />
+      <StaticVillageProps layout={layout} />
 
       {layout.houses.map((house) => (
         <House
@@ -75,24 +85,12 @@ function SceneWorldComponent({ onShootRocket, seed, paused = false }: SceneWorld
 
       <ChimneySmoke houses={layout.houses} />
 
-      {layout.streetLights.map((pos, index) => (
-        <StreetLight key={`light-${index}-${pos.join(',')}`} position={pos} />
-      ))}
-
-      {layout.trees.map((tree) => (
-        <Tree key={tree.key} position={tree.position} festive={tree.festive} />
-      ))}
-
       {layout.launchPads.map((pos, index) => (
         <LaunchPad
           key={`pad-${index}-${pos.join(',')}`}
           position={pos}
           onShootMega={handleShootFromWorld}
         />
-      ))}
-
-      {layout.bushes.map((pos, index) => (
-        <Bush key={`bush-${index}-${pos.join(',')}`} position={pos} />
       ))}
     </group>
   );

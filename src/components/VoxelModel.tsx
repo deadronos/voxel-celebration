@@ -6,6 +6,8 @@ import { type ThreeEvent } from '@react-three/fiber';
 interface VoxelModelProps {
   position?: readonly [number, number, number];
   instances: readonly VoxelInstance[];
+  castShadow?: boolean;
+  receiveShadow?: boolean;
   children?: ReactNode;
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
   onPointerOver?: (e: ThreeEvent<PointerEvent>) => void;
@@ -15,6 +17,8 @@ interface VoxelModelProps {
 export const VoxelModel: FC<VoxelModelProps> = ({
   position = [0, 0, 0],
   instances,
+  castShadow,
+  receiveShadow,
   children,
   onClick,
   onPointerOver,
@@ -27,7 +31,11 @@ export const VoxelModel: FC<VoxelModelProps> = ({
       onPointerOver={onPointerOver}
       onPointerOut={onPointerOut}
     >
-      <InstancedVoxels instances={instances} />
+      <InstancedVoxels
+        instances={instances}
+        castShadow={castShadow}
+        receiveShadow={receiveShadow}
+      />
       {children}
     </group>
   );

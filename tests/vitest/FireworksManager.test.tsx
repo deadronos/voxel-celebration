@@ -5,6 +5,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Clock, Color, type InstancedMesh, Vector3 } from 'three';
 import { MAX_FRAME_DELTA } from '@/constants';
 import { rocketStore } from '@/utils/rocketStore';
+import { getFireworksParticleMaterial } from '@/utils/threeCache';
 
 type StepRocketPosition = (
   y: number,
@@ -51,6 +52,8 @@ describe('FireworksManager', () => {
       (m: any) => (m.instance as InstancedMesh).instanceMatrix.count === 8000
     );
     expect(particleMesh).toBeDefined();
+    // Uses the shared particle material singleton from threeCache
+    expect((particleMesh.instance as InstancedMesh).material).toBe(getFireworksParticleMaterial());
     // No live particles yet, so the compacted draw is empty
     expect((particleMesh.instance as InstancedMesh).count).toBe(0);
 
@@ -293,6 +296,101 @@ describe('FireworksManager', () => {
 
     expect(stepRocketPositionMock).not.toHaveBeenCalled();
 
+    await renderer.unmount();
+  });
+
+  it('keeps active particle count bounded and deduplicated past MAX_PARTICLES overwrites', async () => {
+    let simTime = 1;
+    const clockSpy = vi.spyOn(Clock.prototype, 'getElapsedTime').mockImplementation(() => simTime);
+    stepRocketPositionMock.mockReturnValue({ newY: 10, exploded: true });
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    const particleMesh = renderer.scene
+      .findAll((n: any) => isInstancedMesh(n.instance))
+      .map((node: any) => node.instance as InstancedMesh)
+      .find((m: InstancedMesh) => m.instanceMatrix.count === 8000)!;
+
+    // 100 exploding rockets spawn ~9,000-14,000 particles (> MAX_PARTICLES = 8000)
+    await ReactThreeTestRenderer.act(async () => {
+      for (let i = 0; i < 100; i++) {
+        rocketStore.addRocket(new Vector3(i * 0.1, 0, 0), '#ff6600');
+      }
+    });
+
+    // Frame 1 explodes all 100 rockets (filling and overwriting the 8000-slot ring buffer).
+    // Frame 2 ensures age > 0 despite Float32Array startTime rounding so all live slots compact.
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.016;
+      await renderer.advanceFrames(1, 0.016);
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.016;
+      await renderer.advanceFrames(1, 0.016);
+    });
+
+    expect(particleMesh.count).toBe(8000);
+
+    clockSpy.mockRestore();
+    await renderer.unmount();
+  });
+
+  it('processes a swapped-in particle on the same frame when an earlier particle expires', async () => {
+    let simTime = 10;
+    const clockSpy = vi.spyOn(Clock.prototype, 'getElapsedTime').mockImplementation(() => simTime);
+
+    let stepCount = 0;
+    stepRocketPositionMock.mockImplementation(() => {
+      stepCount++;
+      // Rocket 1 explodes on frame 1 (t=10.016); rocket 2 explodes on frame 2 (t=11.7)
+      return { newY: 10, exploded: stepCount === 1 || stepCount === 2 };
+    });
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    const particleMesh = renderer.scene
+      .findAll((n: any) => isInstancedMesh(n.instance))
+      .map((node: any) => node.instance as InstancedMesh)
+      .find((m: InstancedMesh) => m.instanceMatrix.count === 8000)!;
+
+    // Frame 1: first burst spawns (durations in [1.5, 2.0])
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(0, 0, 0), '#ff0000');
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      simTime = 10.016;
+      await renderer.advanceFrames(1, 0.016);
+    });
+    const firstBurstCount = particleMesh.count;
+    expect(firstBurstCount).toBeGreaterThan(0);
+
+    // Frame 2: second burst spawns while first is still live (durations in [1.5, 2.0])
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(5, 0, 0), '#00ff00');
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      simTime = 11.4;
+      await renderer.advanceFrames(1, 0.016);
+    });
+    const combinedCount = particleMesh.count;
+    const secondBurstCount = combinedCount - firstBurstCount;
+    expect(secondBurstCount).toBeGreaterThan(0);
+
+    // Frame 3: advance past ALL first-burst particles (age >= 2.2s > 2.0s) while ALL second-burst particles are still live (age = 0.85s < 1.5s)
+    // Every expired slot from burst 1 gets swap-removed with a live slot from burst 2 and must be drawn on this exact frame.
+    await ReactThreeTestRenderer.act(async () => {
+      simTime = 12.25;
+      await renderer.advanceFrames(1, 0.016);
+    });
+    expect(particleMesh.count).toBe(secondBurstCount);
+
+    clockSpy.mockRestore();
     await renderer.unmount();
   });
 });

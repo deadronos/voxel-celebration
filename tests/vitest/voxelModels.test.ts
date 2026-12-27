@@ -15,9 +15,11 @@ import {
   buildHouseVoxels,
   buildLaunchPadVoxels,
   buildSkyLanternVoxels,
+  buildStaticVillagePropsVoxels,
   buildStreetLightVoxels,
   buildTreeVoxels,
   buildVillageDetailsVoxels,
+  positionSeed,
 } from '@/utils/voxelModels';
 
 describe('terrain', () => {
@@ -99,6 +101,52 @@ describe('voxelModels', () => {
     // Regression check: no perimeter pine/detail voxel clips into any launch pad
     for (const [px, , pz] of DEFAULT_VILLAGE_LAYOUT.launchPads) {
       const clipping = details.solid.some(
+        (v) => Math.hypot(v.position[0] - px, v.position[2] - pz) < 2.1
+      );
+      expect(clipping).toBe(false);
+    }
+  });
+
+  it('batches static village props with exact counts, translated positions, and zero launch-pad clipping', () => {
+    const batched = buildStaticVillagePropsVoxels(DEFAULT_VILLAGE_LAYOUT);
+    const details = buildVillageDetailsVoxels(DEFAULT_VILLAGE_LAYOUT);
+    const lamp = buildStreetLightVoxels();
+
+    let expectedSolid = details.solid.length;
+    let expectedGlow = details.emissive.length;
+    let expectedLamp = 0;
+
+    expectedSolid += lamp.solid.length * DEFAULT_VILLAGE_LAYOUT.streetLights.length;
+    expectedLamp += lamp.emissive.length * DEFAULT_VILLAGE_LAYOUT.streetLights.length;
+
+    const firstLightPos = DEFAULT_VILLAGE_LAYOUT.streetLights[0];
+    const expectedFirstLampPos = [
+      lamp.emissive[0].position[0] + firstLightPos[0],
+      lamp.emissive[0].position[1] + firstLightPos[1],
+      lamp.emissive[0].position[2] + firstLightPos[2],
+    ];
+    expect(batched.lampEmissive[0].position).toEqual(expectedFirstLampPos);
+
+    for (const tree of DEFAULT_VILLAGE_LAYOUT.trees) {
+      const seed = positionSeed(tree.position, 7);
+      const heightVoxels = 19 + (seed % 7);
+      const built = buildTreeVoxels({ seed, heightVoxels, festive: tree.festive });
+      expectedSolid += built.solid.length;
+      expectedGlow += built.emissive.length;
+    }
+
+    for (const pos of DEFAULT_VILLAGE_LAYOUT.bushes) {
+      const built = buildBushVoxels(positionSeed(pos, 29));
+      expectedSolid += built.solid.length;
+    }
+
+    expect(batched.solid).toHaveLength(expectedSolid);
+    expect(batched.glowEmissive).toHaveLength(expectedGlow);
+    expect(batched.lampEmissive).toHaveLength(expectedLamp);
+
+    // Zero launch-pad clipping across the entire batched solid layer
+    for (const [px, , pz] of DEFAULT_VILLAGE_LAYOUT.launchPads) {
+      const clipping = batched.solid.some(
         (v) => Math.hypot(v.position[0] - px, v.position[2] - pz) < 2.1
       );
       expect(clipping).toBe(false);

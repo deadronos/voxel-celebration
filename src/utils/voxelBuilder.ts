@@ -162,13 +162,26 @@ const AO_OFFSETS: ReadonlyArray<readonly [number, number, number]> = [
   [0, 1, 0],
 ];
 
-function keyOf(x: number, y: number, z: number): string {
-  return `${x},${y},${z}`;
-}
+const AXIS_BIAS = 2048;
+const AXIS_STRIDE = 4096;
+const AXIS_STRIDE_SQ = AXIS_STRIDE * AXIS_STRIDE;
+const MIN_COORD = -AXIS_BIAS;
+const MAX_COORD = AXIS_STRIDE - AXIS_BIAS - 1;
 
-function parseKey(key: string): [number, number, number] {
-  const parts = key.split(',');
-  return [Number(parts[0]), Number(parts[1]), Number(parts[2])];
+function keyOf(x: number, y: number, z: number): number {
+  if (
+    x < MIN_COORD ||
+    x > MAX_COORD ||
+    y < MIN_COORD ||
+    y > MAX_COORD ||
+    z < MIN_COORD ||
+    z > MAX_COORD
+  ) {
+    throw new RangeError(
+      `VoxelGrid coordinate (${x}, ${y}, ${z}) out of range [${MIN_COORD}, ${MAX_COORD}]`
+    );
+  }
+  return (x + AXIS_BIAS) * AXIS_STRIDE_SQ + (y + AXIS_BIAS) * AXIS_STRIDE + (z + AXIS_BIAS);
 }
 
 /**
@@ -176,7 +189,7 @@ function parseKey(key: string): [number, number, number] {
  * optional crevice ambient occlusion, and splitting into solid + emissive instance lists.
  */
 export class VoxelGrid {
-  private readonly cells = new Map<string, VoxelCell>();
+  private readonly cells = new Map<number, VoxelCell>();
 
   get size(): number {
     return this.cells.size;
@@ -197,6 +210,23 @@ export class VoxelGrid {
 
   hasSolid(x: number, y: number, z: number): boolean {
     const cell = this.get(x, y, z);
+    return cell !== undefined && !cell.emissive;
+  }
+
+  private hasSolidInt(x: number, y: number, z: number): boolean {
+    if (
+      x < MIN_COORD ||
+      x > MAX_COORD ||
+      y < MIN_COORD ||
+      y > MAX_COORD ||
+      z < MIN_COORD ||
+      z > MAX_COORD
+    ) {
+      return false;
+    }
+    const cell = this.cells.get(
+      (x + AXIS_BIAS) * AXIS_STRIDE_SQ + (y + AXIS_BIAS) * AXIS_STRIDE + (z + AXIS_BIAS)
+    );
     return cell !== undefined && !cell.emissive;
   }
 
@@ -254,7 +284,10 @@ export class VoxelGrid {
     const emissive: VoxelInstance[] = [];
 
     for (const [key, cell] of this.cells) {
-      const [x, y, z] = parseKey(key);
+      const z = (key % AXIS_STRIDE) - AXIS_BIAS;
+      const xy = Math.floor(key / AXIS_STRIDE);
+      const y = (xy % AXIS_STRIDE) - AXIS_BIAS;
+      const x = Math.floor(xy / AXIS_STRIDE) - AXIS_BIAS;
 
       if (cell.emissive) {
         emissive.push({
@@ -269,7 +302,7 @@ export class VoxelGrid {
         let occluded = true;
         for (let i = 0; i < CARDINAL_OFFSETS.length; i++) {
           const [dx, dy, dz] = CARDINAL_OFFSETS[i];
-          if (!this.hasSolid(x + dx, y + dy, z + dz)) {
+          if (!this.hasSolidInt(x + dx, y + dy, z + dz)) {
             occluded = false;
             break;
           }
@@ -282,7 +315,7 @@ export class VoxelGrid {
         let occupied = 0;
         for (let i = 0; i < AO_OFFSETS.length; i++) {
           const [dx, dy, dz] = AO_OFFSETS[i];
-          if (this.hasSolid(x + dx, y + dy, z + dz)) {
+          if (this.hasSolidInt(x + dx, y + dy, z + dz)) {
             occupied++;
           }
         }

@@ -2,14 +2,20 @@ import React from 'react';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { AuroraSky } from '@/components/AuroraSky';
-import type { Mesh, ShaderMaterial } from 'three';
+import type { Mesh, ShaderMaterial, SphereGeometry } from 'three';
 
 describe('AuroraSky', () => {
-  it('creates a mesh with a ShaderMaterial and uniforms', async () => {
+  it('creates a mesh with expected sphere tessellation, ShaderMaterial, and uniforms', async () => {
     const renderer = await ReactThreeTestRenderer.create(<AuroraSky />);
 
     const mesh = renderer.scene.findByType('Mesh');
     const meshObj = mesh.instance as unknown as Mesh;
+    const geometry = meshObj.geometry as unknown as SphereGeometry;
+    expect(geometry.parameters).toMatchObject({
+      radius: 1,
+      widthSegments: 32,
+      heightSegments: 24,
+    });
     const material = meshObj.material as unknown as ShaderMaterial & {
       uniforms?: Record<string, { value: unknown }>;
     };

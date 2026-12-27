@@ -4,11 +4,11 @@ import { render } from '@testing-library/react';
 import { Vector3 } from 'three';
 import { WORLD_OFFSET_Y } from '@/constants';
 
+import type { VillageLayout } from '@/utils/villageLayout';
+
 const houseProps: Array<Record<string, unknown>> = [];
 const launchPadProps: Array<Record<string, unknown>> = [];
-const streetLightProps: Array<Record<string, unknown>> = [];
-const treeProps: Array<Record<string, unknown>> = [];
-const bushProps: Array<Record<string, unknown>> = [];
+const staticVillagePropsCalls: Array<{ layout?: VillageLayout }> = [];
 const chimneySmokeProps: Array<Record<string, unknown>> = [];
 let groundRendered = 0;
 
@@ -17,19 +17,10 @@ vi.mock('@/components/Environment', () => ({
     groundRendered++;
     return <div data-testid="ground" />;
   },
-  StreetLight: (props: Record<string, unknown>) => {
-    streetLightProps.push(props);
-    return <div data-testid="streetlight" />;
+  StaticVillageProps: (props: { layout?: VillageLayout }) => {
+    staticVillagePropsCalls.push(props);
+    return <div data-testid="static-village-props" />;
   },
-  Tree: (props: Record<string, unknown>) => {
-    treeProps.push(props);
-    return <div data-testid="tree" />;
-  },
-  Bush: (props: Record<string, unknown>) => {
-    bushProps.push(props);
-    return <div data-testid="bush" />;
-  },
-  VillageDetails: () => <div data-testid="village-details" />,
 }));
 
 vi.mock('@/components/House', () => ({
@@ -70,9 +61,7 @@ describe('SceneWorld', () => {
   it('renders expected counts and wires translated onShootRocket into houses and launch pads', () => {
     houseProps.length = 0;
     launchPadProps.length = 0;
-    streetLightProps.length = 0;
-    treeProps.length = 0;
-    bushProps.length = 0;
+    staticVillagePropsCalls.length = 0;
     chimneySmokeProps.length = 0;
     groundRendered = 0;
 
@@ -85,11 +74,14 @@ describe('SceneWorld', () => {
     expect(group?.getAttribute('position')).toBe(`0,${WORLD_OFFSET_Y},0`);
 
     expect(groundRendered).toBeGreaterThanOrEqual(1);
+    expect(staticVillagePropsCalls).toHaveLength(1);
+    const layout = staticVillagePropsCalls[0].layout;
+    expect(layout).toBeDefined();
 
     const uniqHousePos = new Set(houseProps.map((p) => (p.position as number[]).join(',')));
-    const uniqLightPos = new Set(streetLightProps.map((p) => (p.position as number[]).join(',')));
-    const uniqTreePos = new Set(treeProps.map((p) => (p.position as number[]).join(',')));
-    const uniqBushPos = new Set(bushProps.map((p) => (p.position as number[]).join(',')));
+    const uniqLightPos = new Set(layout!.streetLights.map((pos) => pos.join(',')));
+    const uniqTreePos = new Set(layout!.trees.map((tree) => tree.position.join(',')));
+    const uniqBushPos = new Set(layout!.bushes.map((pos) => pos.join(',')));
 
     expect(uniqHousePos.size).toBe(5);
     expect(uniqLightPos.size).toBe(5);
@@ -131,5 +123,38 @@ describe('SceneWorld', () => {
 
     expect(houseProps).toHaveLength(5);
     expect(houseProps.every((p) => p.paused === true)).toBe(true);
+  });
+
+  it('invokes onWorldReady on mount and seed change, but not when only paused toggles', () => {
+    const onWorldReady = vi.fn();
+    const { rerender } = render(
+      <SceneWorld
+        onShootRocket={mockOnShootRocket}
+        seed={101}
+        paused={false}
+        onWorldReady={onWorldReady}
+      />
+    );
+    expect(onWorldReady).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SceneWorld
+        onShootRocket={mockOnShootRocket}
+        seed={101}
+        paused={true}
+        onWorldReady={onWorldReady}
+      />
+    );
+    expect(onWorldReady).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <SceneWorld
+        onShootRocket={mockOnShootRocket}
+        seed={202}
+        paused={true}
+        onWorldReady={onWorldReady}
+      />
+    );
+    expect(onWorldReady).toHaveBeenCalledTimes(2);
   });
 });
