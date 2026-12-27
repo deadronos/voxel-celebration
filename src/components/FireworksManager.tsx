@@ -6,12 +6,17 @@ import { rocketStore } from '@/utils/rocketStore';
 import { stepRocketPosition } from '@/utils/rocket';
 import {
   createParticleRingState,
+  deactivateParticleAt,
   getExplosionBrightness,
   spawnExplosionParticles,
   spawnTrailParticle,
   type ParticleRingState,
 } from '@/utils/fireworks';
-import { getSharedBoxGeometry, getVoxelMaterial } from '@/utils/threeCache';
+import {
+  getFireworksParticleMaterial,
+  getSharedBoxGeometry,
+  getVoxelMaterial,
+} from '@/utils/threeCache';
 
 export { getExplosionBrightness };
 
@@ -20,25 +25,13 @@ const MAX_ROCKETS = 256;
 const MAX_LIGHTS = 4;
 const GRAVITY = 9.8 * 0.8;
 
-/**
- * Fireworks particles are simulated on the CPU (positions, scale and HDR
- * colors) and written into the instanced mesh matrices/colors each frame.
- * Only live particles are drawn (`mesh.count`), so the draw stays tiny and
- * behaves consistently across browsers — including Safari/WebKit, which
- * dropped the previous GPU-driven custom shader when rendering through the
- * post-processing composer.
- */
-const ParticleMaterial = new THREE.MeshBasicMaterial({
-  color: 0xffffff,
-  toneMapped: false,
-});
-
 const RocketMaterial = getVoxelMaterial({
   emissive: '#ffffff',
   emissiveIntensity: 2,
 });
 
 export const FireworksManager: FC = () => {
+  const particleMaterial = useMemo(() => getFireworksParticleMaterial(), []);
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const rocketMeshRef = useRef<THREE.InstancedMesh>(null);
   const lightRefs = useRef<(THREE.PointLight | null)[]>([]);
@@ -71,6 +64,8 @@ export const FireworksManager: FC = () => {
 
     const state = particleStateRef.current;
     state.startTime.fill(-1000);
+    state.activeCount = 0;
+    state.activePos.fill(-1);
   }, []);
 
   // Explicitly dispose InstancedMesh GPU buffers on unmount
@@ -108,18 +103,18 @@ export const FireworksManager: FC = () => {
     const dt = Math.min(Math.max(delta, 0), MAX_FRAME_DELTA);
 
     // Safety: cap rocket count to buffer size
-    const activeCount = Math.min(rockets.length, MAX_ROCKETS);
+    const activeRocketCount = Math.min(rockets.length, MAX_ROCKETS);
 
     // Short-circuit completely when idle (no rockets, no live particles, and cleanup already flushed)
-    if (activeCount === 0 && !hadActiveRocketsRef.current && !hasLiveParticlesRef.current) {
+    if (activeRocketCount === 0 && !hadActiveRocketsRef.current && !hasLiveParticlesRef.current) {
       return;
     }
 
-    if (activeCount > 0 || hadActiveRocketsRef.current) {
-      rocketMesh.count = activeCount;
+    if (activeRocketCount > 0 || hadActiveRocketsRef.current) {
+      rocketMesh.count = activeRocketCount;
 
       // Process rockets
-      for (let i = 0; i < activeCount; i++) {
+      for (let i = 0; i < activeRocketCount; i++) {
         const rocket = rockets[i];
 
         // Get or initialize current Y
@@ -163,7 +158,7 @@ export const FireworksManager: FC = () => {
       }
 
       // Hide remaining lights
-      for (let i = activeCount; i < MAX_LIGHTS; i++) {
+      for (let i = activeRocketCount; i < MAX_LIGHTS; i++) {
         const light = lightRefs.current[i];
         if (light) light.intensity = 0;
       }
@@ -172,34 +167,44 @@ export const FireworksManager: FC = () => {
       if (rocketMesh.instanceColor) rocketMesh.instanceColor.needsUpdate = true;
 
       // Cleanup stale entries in yPositionsRef
-      if (activeCount === 0 && yPositionsRef.current.size > 0) {
+      if (activeRocketCount === 0 && yPositionsRef.current.size > 0) {
         yPositionsRef.current.clear();
       }
 
-      hadActiveRocketsRef.current = activeCount > 0;
+      hadActiveRocketsRef.current = activeRocketCount > 0;
     }
 
     if (hasLiveParticlesRef.current) {
       // Compact live particles into the instanced draw and update matrices/colors
       const particle = particleStateRef.current;
       let write = 0;
-      for (let i = 0; i < MAX_PARTICLES; i++) {
-        const startTime = particle.startTime[i];
-        if (startTime < 0) continue;
-
+      let idx = 0;
+      while (idx < particle.activeCount) {
+        const slot = particle.activeIndices[idx];
+        const startTime = particle.startTime[slot];
         const age = uTime - startTime;
-        const duration = particle.duration[i];
-        if (age < 0 || age > duration) continue;
+        const duration = particle.duration[slot];
+
+        if (startTime < 0 || age > duration) {
+          deactivateParticleAt(particle, idx);
+          continue;
+        }
+
+        if (age < 0) {
+          idx++;
+          continue;
+        }
 
         const progress = age / duration;
-        const scale = particle.baseScale[i] * (1 - progress);
+        const scale = particle.baseScale[slot] * (1 - progress);
+        const o3 = slot * 3;
 
-        const px = particle.startPosition[i * 3] + particle.velocity[i * 3] * age;
+        const px = particle.startPosition[o3] + particle.velocity[o3] * age;
         const py =
-          particle.startPosition[i * 3 + 1] +
-          particle.velocity[i * 3 + 1] * age -
+          particle.startPosition[o3 + 1] +
+          particle.velocity[o3 + 1] * age -
           0.5 * GRAVITY * age * age;
-        const pz = particle.startPosition[i * 3 + 2] + particle.velocity[i * 3 + 2] * age;
+        const pz = particle.startPosition[o3 + 2] + particle.velocity[o3 + 2] * age;
 
         tempParticle.position.set(px, py, pz);
         tempParticle.scale.set(scale, scale, scale);
@@ -207,20 +212,21 @@ export const FireworksManager: FC = () => {
         particleMesh.setMatrixAt(write, tempParticle.matrix);
 
         tempColor.setRGB(
-          particle.color[i * 3],
-          particle.color[i * 3 + 1],
-          particle.color[i * 3 + 2],
+          particle.color[o3],
+          particle.color[o3 + 1],
+          particle.color[o3 + 2],
           THREE.LinearSRGBColorSpace
         );
         particleMesh.setColorAt(write, tempColor);
         write++;
+        idx++;
       }
 
       particleMesh.count = write;
       particleMesh.instanceMatrix.needsUpdate = true;
       if (particleMesh.instanceColor) particleMesh.instanceColor.needsUpdate = true;
 
-      hasLiveParticlesRef.current = write > 0;
+      hasLiveParticlesRef.current = particle.activeCount > 0;
     }
   });
 
@@ -228,7 +234,7 @@ export const FireworksManager: FC = () => {
     <>
       <instancedMesh
         ref={meshRef}
-        args={[getSharedBoxGeometry(), ParticleMaterial, MAX_PARTICLES]}
+        args={[getSharedBoxGeometry(), particleMaterial, MAX_PARTICLES]}
         frustumCulled={false}
         dispose={null}
       />

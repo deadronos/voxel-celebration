@@ -142,7 +142,7 @@ export function AuroraSky() {
 
   return (
     <mesh scale={[100, 100, 100]} position={[0, -10, 0]}>
-      <sphereGeometry args={[1, 64, 64]} />
+      <sphereGeometry args={[1, 32, 24]} />
       <shaderMaterial
         ref={materialRef}
         vertexShader={vertexShader}

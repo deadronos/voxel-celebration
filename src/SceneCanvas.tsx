@@ -97,6 +97,29 @@ function WebGLContextListener({ onChange }: { onChange: (lost: boolean) => void 
   return null;
 }
 
+function ShadowMapController({
+  enableShadows,
+  bakeVersion,
+}: {
+  enableShadows: boolean;
+  bakeVersion: number;
+}) {
+  const gl = useThree((state) => state.gl);
+
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+  }, [gl]);
+
+  useEffect(() => {
+    if (enableShadows && bakeVersion > 0) {
+      gl.shadowMap.autoUpdate = false;
+      gl.shadowMap.needsUpdate = true;
+    }
+  }, [gl, enableShadows, bakeVersion]);
+
+  return null;
+}
+
 type SceneProps = {
   enableWorld: boolean;
   enableAtmosphere: boolean;
@@ -116,6 +139,7 @@ function Scene({
 }: SceneProps) {
   const enableShadows = enableWorld && !contextLost;
   const contextLostRef = useRef(contextLost);
+  const [shadowBakeVersion, setShadowBakeVersion] = useState(0);
 
   useEffect(() => {
     contextLostRef.current = contextLost;
@@ -124,6 +148,10 @@ function Scene({
     }
   }, [contextLost]);
 
+  const handleWorldReady = useCallback(() => {
+    setShadowBakeVersion((v) => v + 1);
+  }, []);
+
   const handleShootRocket = useCallback((pos: Vector3, color: string) => {
     if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) return;
     rocketStore.addRocket(pos, color);
@@ -131,6 +159,7 @@ function Scene({
 
   return (
     <>
+      <ShadowMapController enableShadows={enableShadows} bakeVersion={shadowBakeVersion} />
       <color attach="background" args={['#050510']} />
 
       {!contextLost && <DynamicResScaler />}
@@ -169,7 +198,11 @@ function Scene({
       {enableWorld && (
         <Suspense fallback={null}>
           <SceneInteraction onShoot={handleShootRocket} />
-          <SceneWorld onShootRocket={handleShootRocket} paused={contextLost} />
+          <SceneWorld
+            onShootRocket={handleShootRocket}
+            paused={contextLost}
+            onWorldReady={handleWorldReady}
+          />
         </Suspense>
       )}
 

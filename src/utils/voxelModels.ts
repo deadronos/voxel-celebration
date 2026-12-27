@@ -1,3 +1,4 @@
+import type { VoxelInstance } from '@/components/InstancedVoxels';
 import { COLORS, TERRAIN_STEP, VOXEL_SIZE } from '@/constants';
 import {
   VoxelGrid,
@@ -740,6 +741,81 @@ export function buildGroundVoxels(
   }
 
   return { solid, emissive: [] };
+}
+
+export function positionSeed(position: readonly [number, number, number], offset: number): number {
+  const [x, y, z] = position;
+  return Math.abs(Math.round(x * 31 + y * 17 + z * 53 + offset)) || offset;
+}
+
+export type StaticVillagePropsVoxels = Readonly<{
+  solid: readonly VoxelInstance[];
+  glowEmissive: readonly VoxelInstance[];
+  lampEmissive: readonly VoxelInstance[];
+}>;
+
+function pushAll(target: VoxelInstance[], items: readonly VoxelInstance[]): void {
+  for (let i = 0; i < items.length; i++) {
+    target.push(items[i]);
+  }
+}
+
+function pushTranslated(
+  target: VoxelInstance[],
+  items: readonly VoxelInstance[],
+  offset: readonly [number, number, number]
+): void {
+  const [ox, oy, oz] = offset;
+  for (let i = 0; i < items.length; i++) {
+    const inst = items[i];
+    target.push({
+      position: [inst.position[0] + ox, inst.position[1] + oy, inst.position[2] + oz],
+      color: inst.color,
+      scale: inst.scale,
+    });
+  }
+}
+
+/**
+ * Batches all static village props (details, street lights, trees, bushes) into
+ * three instanced layers to minimize draw calls while preserving material separation.
+ */
+export function buildStaticVillagePropsVoxels(
+  layout: VillageLayout = DEFAULT_VILLAGE_LAYOUT
+): StaticVillagePropsVoxels {
+  const solid: VoxelInstance[] = [];
+  const glowEmissive: VoxelInstance[] = [];
+  const lampEmissive: VoxelInstance[] = [];
+
+  const details = buildVillageDetailsVoxels(layout);
+  pushAll(solid, details.solid);
+  pushAll(glowEmissive, details.emissive);
+
+  const streetLight = buildStreetLightVoxels();
+  for (let i = 0; i < layout.streetLights.length; i++) {
+    const pos = layout.streetLights[i];
+    pushTranslated(solid, streetLight.solid, pos);
+    pushTranslated(lampEmissive, streetLight.emissive, pos);
+  }
+
+  for (let i = 0; i < layout.trees.length; i++) {
+    const tree = layout.trees[i];
+    const seed = positionSeed(tree.position, 7);
+    const heightVoxels = 19 + (seed % 7);
+    const built = buildTreeVoxels({ seed, heightVoxels, festive: tree.festive });
+    pushTranslated(solid, built.solid, tree.position);
+    if (built.emissive.length > 0) {
+      pushTranslated(glowEmissive, built.emissive, tree.position);
+    }
+  }
+
+  for (let i = 0; i < layout.bushes.length; i++) {
+    const pos = layout.bushes[i];
+    const built = buildBushVoxels(positionSeed(pos, 29));
+    pushTranslated(solid, built.solid, pos);
+  }
+
+  return { solid, glowEmissive, lampEmissive };
 }
 
 /**

@@ -7,10 +7,11 @@ import {
 } from '@/utils/threeCache';
 
 describe('threeCache', () => {
-  it('returns a shared box geometry', () => {
+  it('returns a shared box geometry without an unused color attribute', () => {
     const geom = getSharedBoxGeometry();
     expect(geom).toBeInstanceOf(THREE.BoxGeometry);
     expect(geom).toBe(getSharedBoxGeometry()); // same instance
+    expect(geom.getAttribute('color')).toBeUndefined();
   });
 
   it('caches voxel materials by options', () => {

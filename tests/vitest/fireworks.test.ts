@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   createParticleRingState,
+  deactivateParticleAt,
   getExplosionBrightness,
   MAX_EXPLOSION_BRIGHTNESS,
   MIN_EXPLOSION_BRIGHTNESS,
@@ -27,9 +28,16 @@ describe('createParticleRingState', () => {
     expect(state.startPosition).toHaveLength(16 * 3);
     expect(state.velocity).toHaveLength(16 * 3);
     expect(state.color).toHaveLength(16 * 3);
+    expect(state.startTime).toBeInstanceOf(Float64Array);
     expect(state.startTime).toHaveLength(16);
     expect(state.duration).toHaveLength(16);
     expect(state.baseScale).toHaveLength(16);
+    expect(state.activeIndices).toBeInstanceOf(Int32Array);
+    expect(state.activeIndices).toHaveLength(16);
+    expect(state.activePos).toBeInstanceOf(Int32Array);
+    expect(state.activePos).toHaveLength(16);
+    expect(state.activePos.every((p) => p === -1)).toBe(true);
+    expect(state.activeCount).toBe(0);
     expect(state.startTime.every((t) => t === -1000)).toBe(true);
   });
 });
@@ -209,5 +217,62 @@ describe('spawnTrailParticle', () => {
 
     const empty = createParticleRingState(0);
     expect(spawnTrailParticle(empty, new THREE.Vector3(), '#00ff00', 2.0)).toBe(-1);
+  });
+});
+
+describe('active index tracking and deactivateParticleAt', () => {
+  it('deduplicates active slots when the ring buffer overwrites live particles', () => {
+    const state = createParticleRingState(4);
+    const pos = new THREE.Vector3(0, 0, 0);
+
+    spawnExplosionParticles(state, pos, '#ff0000', 1.0, {
+      random: () => 0.5,
+      count: 10,
+      shape: 'burst',
+    });
+
+    expect(state.activeCount).toBe(4);
+    const uniqueSlots = new Set(Array.from(state.activeIndices.slice(0, state.activeCount)));
+    expect(uniqueSlots.size).toBe(4);
+    for (let slot = 0; slot < 4; slot++) {
+      expect(state.activePos[slot]).toBeGreaterThanOrEqual(0);
+      expect(state.activePos[slot]).toBeLessThan(4);
+      expect(state.activeIndices[state.activePos[slot]]).toBe(slot);
+    }
+  });
+
+  it('swap-removes middle and last active slots and ignores out-of-bounds indices', () => {
+    const state = createParticleRingState(4);
+    const pos = new THREE.Vector3();
+
+    // Slots activated in order: 1, 2, 3
+    const s0 = spawnTrailParticle(state, pos, '#ff0000', 1.0, { random: () => 0.5 });
+    const s1 = spawnTrailParticle(state, pos, '#00ff00', 1.0, { random: () => 0.5 });
+    const s2 = spawnTrailParticle(state, pos, '#0000ff', 1.0, { random: () => 0.5 });
+    expect([s0, s1, s2]).toEqual([1, 2, 3]);
+    expect(state.activeCount).toBe(3);
+
+    // Out-of-bounds calls are no-ops
+    deactivateParticleAt(state, -1);
+    deactivateParticleAt(state, 3);
+    expect(state.activeCount).toBe(3);
+
+    // Remove middle index (1 -> slot 2); last slot (3) swaps into index 1
+    deactivateParticleAt(state, 1);
+    expect(state.activeCount).toBe(2);
+    expect(state.activeIndices[0]).toBe(1);
+    expect(state.activeIndices[1]).toBe(3);
+    expect(state.activePos[1]).toBe(0);
+    expect(state.activePos[3]).toBe(1);
+    expect(state.activePos[2]).toBe(-1);
+    expect(state.startTime[2]).toBe(-1000);
+
+    // Remove last index (1 -> slot 3)
+    deactivateParticleAt(state, 1);
+    expect(state.activeCount).toBe(1);
+    expect(state.activeIndices[0]).toBe(1);
+    expect(state.activePos[1]).toBe(0);
+    expect(state.activePos[3]).toBe(-1);
+    expect(state.startTime[3]).toBe(-1000);
   });
 });
