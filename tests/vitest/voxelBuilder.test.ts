@@ -90,13 +90,32 @@ describe('voxelBuilder', () => {
     ]);
   });
 
-  it('throws RangeError for coordinates outside [-2048, 2047]', () => {
+  it('throws RangeError for coordinates outside [-2048, 2047], non-finite values, and invalid fillBox bounds', () => {
     const grid = new VoxelGrid();
     expect(() => grid.set(-2049, 0, 0, '#ffffff')).toThrow(RangeError);
     expect(() => grid.set(0, 2048, 0, '#ffffff')).toThrow(RangeError);
     expect(() => grid.get(0, 0, -2049)).toThrow(RangeError);
     expect(() => grid.has(2048, 0, 0)).toThrow(RangeError);
     expect(() => grid.remove(0, -2049, 0)).toThrow(RangeError);
+
+    // Non-finite coordinates must throw rather than inserting NaN keys
+    expect(() => grid.set(NaN, 0, 0, '#ffffff')).toThrow(RangeError);
+    expect(() => grid.set(0, Infinity, 0, '#ffffff')).toThrow(RangeError);
+    expect(() => grid.get(0, 0, -Infinity)).toThrow(RangeError);
+    expect(() => grid.has(NaN, 0, 0)).toThrow(RangeError);
+    expect(() => grid.remove(Infinity, 0, 0)).toThrow(RangeError);
+
+    // Rounding near integer boundaries
+    grid.set(2047.4, -2048.4, 0, '#123456');
+    expect(grid.get(2047, -2048, 0)?.color).toBe('#123456');
+    expect(() => grid.set(2047.6, 0, 0, '#ffffff')).toThrow(RangeError);
+    expect(() => grid.set(-2048.6, 0, 0, '#ffffff')).toThrow(RangeError);
+
+    // fillBox fails fast on NaN/out-of-range without partially mutating the grid
+    const sizeBefore = grid.size;
+    expect(() => grid.fillBox(NaN, 0, 0, 1, 1, 1, '#ffffff')).toThrow(RangeError);
+    expect(() => grid.fillBox(2046, 0, 0, 2049, 0, 0, '#ffffff')).toThrow(RangeError);
+    expect(grid.size).toBe(sizeBefore);
   });
 
   it('culls and applies ambient occlusion accurately across negative coordinates', () => {

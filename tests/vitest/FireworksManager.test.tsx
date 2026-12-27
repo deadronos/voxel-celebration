@@ -321,12 +321,8 @@ describe('FireworksManager', () => {
       }
     });
 
-    // Frame 1 explodes all 100 rockets (filling and overwriting the 8000-slot ring buffer).
-    // Frame 2 ensures age > 0 despite Float32Array startTime rounding so all live slots compact.
-    await ReactThreeTestRenderer.act(async () => {
-      simTime += 0.016;
-      await renderer.advanceFrames(1, 0.016);
-    });
+    // Frame 1 explodes all 100 rockets at simTime = 1.016 (which rounds up in Float32Array).
+    // With Float64Array startTime, age === 0 exactly so all 8000 live slots compact on frame 1.
     await ReactThreeTestRenderer.act(async () => {
       simTime += 0.016;
       await renderer.advanceFrames(1, 0.016);

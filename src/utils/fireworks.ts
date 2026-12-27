@@ -18,7 +18,7 @@ export type ParticleRingState = {
   startPosition: Float32Array;
   velocity: Float32Array;
   color: Float32Array;
-  startTime: Float32Array;
+  startTime: Float64Array;
   duration: Float32Array;
   baseScale: Float32Array;
   activeIndices: Int32Array;
@@ -37,7 +37,7 @@ export interface SpawnTrailOptions {
 }
 
 export function createParticleRingState(capacity: number): ParticleRingState {
-  const startTime = new Float32Array(capacity);
+  const startTime = new Float64Array(capacity);
   startTime.fill(-1000);
   const activeIndices = new Int32Array(capacity);
   const activePos = new Int32Array(capacity);

@@ -28,6 +28,7 @@ describe('createParticleRingState', () => {
     expect(state.startPosition).toHaveLength(16 * 3);
     expect(state.velocity).toHaveLength(16 * 3);
     expect(state.color).toHaveLength(16 * 3);
+    expect(state.startTime).toBeInstanceOf(Float64Array);
     expect(state.startTime).toHaveLength(16);
     expect(state.duration).toHaveLength(16);
     expect(state.baseScale).toHaveLength(16);

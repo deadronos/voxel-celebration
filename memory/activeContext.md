@@ -2,6 +2,10 @@
 
 ## Current focus
 
+- **Umbrella #85 rendering & simulation performance (Phase 2 — issues #71, #72, #73):**
+  - #71: Added `ShadowMapController` in `SceneCanvas` (`autoUpdate = false`, one-shot `needsUpdate = true` on `SceneWorld` `onWorldReady`, `layout`/`seed` changes, and `webglcontextrestored` — including deferred bakes if `onWorldReady` fires while context is lost), and disabled `Ground` self-casting (`castShadow={false}`, `receiveShadow={true}`).
+  - #72: Added active-index particle tracking (`activeIndices`, `activePos`, `activeCount`, `deactivateParticleAt`) in `src/utils/fireworks.ts` to compact only live particles in `FireworksManager`, switched `startTime` to `Float64Array` for exact spawn-frame age and drift-free timing, and reused the shared `getFireworksParticleMaterial()` singleton with `dispose={null}` + `mesh.dispose()`.
+  - #73: Switched `VoxelGrid` keys to packed integer keys (`[-2048, 2047]`, rejecting non-finite/non-integer values and validating `fillBox` bounds up front), added `buildStaticVillagePropsVoxels` / `StaticVillageProps` to batch details, street lights, trees, and bushes into 3 instanced layers (`solid`, `glowEmissive`, `lampEmissive`), removed the unused `color` attribute from `getSharedBoxGeometry()`, and lowered `AuroraSky` sphere tessellation to `[1, 32, 24]`.
 - **Umbrella #84 correctness & runtime stability fixes (issues #68, #69, #70):**
   - #68: Exported canonical `WORLD_OFFSET_Y = -2` and `MAX_FRAME_DELTA = 0.05` in `src/constants.ts`; aligned `SceneWorld`, `SceneLanterns`, `SceneInteraction`, and `FirstPaintGround`; translated local `House` and `LaunchPad` spawn coordinates into world space with a fresh `Vector3` in `SceneWorld`.
   - #69: Paused `House` rocket timers on `paused` or `document.hidden` (no catch-up burst on `visibilitychange`), guarded `handleShootRocket` on `contextLost`/`document.hidden`, cleared queued rockets on WebGL context loss (`rocketStore.clear()`), early-returned `FireworksManager` `useFrame` when hidden, and clamped frame deltas to `[0, MAX_FRAME_DELTA]` in `FireworksManager` and `SkyLantern`.

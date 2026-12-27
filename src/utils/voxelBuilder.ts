@@ -170,6 +170,9 @@ const MAX_COORD = AXIS_STRIDE - AXIS_BIAS - 1;
 
 function keyOf(x: number, y: number, z: number): number {
   if (
+    !Number.isInteger(x) ||
+    !Number.isInteger(y) ||
+    !Number.isInteger(z) ||
     x < MIN_COORD ||
     x > MAX_COORD ||
     y < MIN_COORD ||
@@ -251,6 +254,10 @@ export class VoxelGrid {
     const maxY = Math.max(Math.round(y0), Math.round(y1));
     const minZ = Math.min(Math.round(z0), Math.round(z1));
     const maxZ = Math.max(Math.round(z0), Math.round(z1));
+
+    // Validate bounds up front so NaN/Infinity fail fast and out-of-range boxes don't partially mutate cells.
+    keyOf(minX, minY, minZ);
+    keyOf(maxX, maxY, maxZ);
 
     for (let x = minX; x <= maxX; x++) {
       for (let y = minY; y <= maxY; y++) {

@@ -498,4 +498,47 @@ describe('SceneCanvas', () => {
     expect(typeof firstReady).toBe('function');
     expect(sceneWorldPropsHistory.every((p) => p.onWorldReady === firstReady)).toBe(true);
   });
+
+  it('bakes shadows after context restoration if onWorldReady fired while context was lost', async () => {
+    vi.useFakeTimers();
+    const callbacks: Array<() => void> = [];
+    setIdleCallbackCapture(callbacks);
+
+    const { container, getByRole, queryByTestId } = render(<SceneCanvas />);
+    const canvas = container.querySelector('canvas');
+    if (!canvas) throw new Error('Expected a canvas element');
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    vi.useRealTimers();
+    await act(async () => {
+      callbacks.slice(1).forEach((cb) => cb());
+      await flushMicrotasks();
+    });
+
+    await waitFor(() => {
+      expect(queryByTestId('scene-world')).toBeTruthy();
+    });
+
+    // Lose context BEFORE initial onWorldReady fires
+    fireEvent(canvas, new Event('webglcontextlost', { cancelable: true, bubbles: true }));
+    await waitFor(() => {
+      expect(queryByTestId('scene-world')).toHaveAttribute('data-paused', 'true');
+    });
+
+    // onWorldReady during context loss must not trigger a bake while shadows are disabled
+    await act(async () => {
+      getByRole('button', { name: 'WorldReady' }).click();
+    });
+    expect(mockShadowMap.needsUpdate).toBe(false);
+
+    // Restoring context re-enables shadows and immediately triggers the deferred bake
+    fireEvent(canvas, new Event('webglcontextrestored', { bubbles: true }));
+    await waitFor(() => {
+      expect(queryByTestId('scene-world')).toHaveAttribute('data-paused', 'false');
+    });
+    expect(mockShadowMap.autoUpdate).toBe(false);
+    expect(mockShadowMap.needsUpdate).toBe(true);
+  });
 });
