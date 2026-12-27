@@ -139,7 +139,7 @@ export function applyCoolingColor(
   twinkle: number,
   outColor: THREE.Color
 ): THREE.Color {
-  if (progress >= 1) {
+  if (!Number.isFinite(progress) || progress >= 1) {
     return outColor.setRGB(0, 0, 0, THREE.LinearSRGBColorSpace);
   }
 
@@ -170,10 +170,15 @@ export function applyCoolingColor(
     } else {
       mod = 1 + phase * twinkle * 0.35;
     }
-    r *= mod;
-    g *= mod;
-    b *= mod;
+    const safeMod = Number.isFinite(mod) && mod > 0 ? mod : 0;
+    r *= safeMod;
+    g *= safeMod;
+    b *= safeMod;
   }
+
+  r = Number.isFinite(r) && r > 0 ? r : 0;
+  g = Number.isFinite(g) && g > 0 ? g : 0;
+  b = Number.isFinite(b) && b > 0 ? b : 0;
 
   return outColor.setRGB(r, g, b, THREE.LinearSRGBColorSpace);
 }

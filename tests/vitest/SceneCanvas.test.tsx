@@ -621,6 +621,32 @@ describe('SceneCanvas', () => {
 
     // Restore context, fire another salvo, and verify unmount cancels pending timers
     fireEvent(canvas, new Event('webglcontextrestored', { bubbles: true }));
+    const mutablePos = new THREE.Vector3(3, 4, 5);
+    act(() => {
+      shoot(mutablePos, '#ff3300', { tier: 'mega' });
+      // Mutating caller's Vector3 after launch must not move companion spawns
+      mutablePos.set(999, 999, 999);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(1);
+    expect(rocketStore.getRockets()[0].position.x).toBe(3);
+
+    act(() => {
+      vi.advanceTimersByTime(140);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(2);
+    expect(rocketStore.getRockets()[1].position.x).toBe(3);
+    expect(rocketStore.getRockets()[1].position.y).toBe(4);
+    expect(rocketStore.getRockets()[1].position.z).toBe(5);
+
+    // Flipping document.hidden before the right companion timer fires skips spawning it
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    act(() => {
+      vi.advanceTimersByTime(140);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(2);
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    rocketStore.clear();
     act(() => {
       shoot(new THREE.Vector3(0, 1, 0), '#ff3300', { tier: 'mega' });
     });

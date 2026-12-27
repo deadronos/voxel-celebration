@@ -16,6 +16,7 @@ describe('Snowfall', () => {
 
     expect(geometry.getAttribute('position')).toBeTruthy();
     expect(geometry.getAttribute('speed')).toBeTruthy();
+    expect(geometry.getAttribute('aSize')).toBeTruthy();
 
     await renderer.unmount();
   });

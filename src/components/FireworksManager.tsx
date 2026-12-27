@@ -103,6 +103,7 @@ export const FireworksManager: FC = () => {
   const tempColor = useMemo(() => new THREE.Color(), []);
   const tempExplosionPos = useMemo(() => new THREE.Vector3(), []);
   const tempDisp = useMemo(() => new THREE.Vector3(), []);
+  const activeRocketIds = useMemo(() => new Set<string>(), []);
 
   // Initialize the particle mesh to all-dead state
   useLayoutEffect(() => {
@@ -127,7 +128,9 @@ export const FireworksManager: FC = () => {
   useEffect(() => {
     const particleMesh = meshRef.current;
     const rocketMesh = rocketMeshRef.current;
+    const flightStates = flightStatesRef.current;
     return () => {
+      flightStates.clear();
       particleMesh?.dispose();
       rocketMesh?.dispose();
     };
@@ -273,9 +276,19 @@ export const FireworksManager: FC = () => {
       rocketMesh.instanceMatrix.needsUpdate = true;
       if (rocketMesh.instanceColor) rocketMesh.instanceColor.needsUpdate = true;
 
-      // Cleanup stale entries in flightStatesRef
+      // Cleanup stale entries in flightStatesRef (including externally removed rockets)
       if (activeRocketCount === 0 && flightStatesRef.current.size > 0) {
         flightStatesRef.current.clear();
+      } else if (flightStatesRef.current.size > activeRocketCount) {
+        activeRocketIds.clear();
+        for (let i = 0; i < activeRocketCount; i++) {
+          activeRocketIds.add(rockets[i].id);
+        }
+        flightStatesRef.current.forEach((_state, id) => {
+          if (!activeRocketIds.has(id)) {
+            flightStatesRef.current.delete(id);
+          }
+        });
       }
 
       hadActiveRocketsRef.current = activeRocketCount > 0;
@@ -296,6 +309,12 @@ export const FireworksManager: FC = () => {
         }
 
         const age = uTime - slot.startTime;
+        if (age < 0) {
+          anyActive = true;
+          if (light) light.intensity = 0;
+          continue;
+        }
+
         const t = age / slot.duration;
 
         if (t >= 1) {
@@ -306,10 +325,9 @@ export const FireworksManager: FC = () => {
 
         anyActive = true;
         if (light) {
-          const clampedT = Math.max(t, 0);
           light.position.set(slot.x, slot.y, slot.z);
-          light.color.setRGB(slot.r, slot.g, slot.b);
-          light.intensity = slot.peakIntensity * Math.exp(-5.0 * clampedT) * (1 - clampedT);
+          light.color.setRGB(slot.r, slot.g, slot.b, THREE.LinearSRGBColorSpace);
+          light.intensity = slot.peakIntensity * Math.exp(-5.0 * t) * (1 - t);
         }
       }
 

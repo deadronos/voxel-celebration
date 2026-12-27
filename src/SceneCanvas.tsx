@@ -170,11 +170,12 @@ function Scene({
       if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) return;
 
       if (options?.tier === 'mega') {
+        const origin = pos.clone();
         const secondaryColor = options.secondaryColor ?? '#00ffff';
         const heroShape = options.shape ?? 'double-ring';
 
         // t = 0ms: center mega hero shell
-        rocketStore.addRocket(pos.clone(), color, {
+        rocketStore.addRocket(origin, color, {
           ...options,
           tier: 'mega',
           shape: heroShape,
@@ -197,7 +198,7 @@ function Scene({
 
         // t = 140ms: left companion mega shell
         scheduleCompanion(140, () => {
-          rocketStore.addRocket(pos.clone(), secondaryColor, {
+          rocketStore.addRocket(origin.clone(), secondaryColor, {
             tier: 'mega',
             shape: Math.random() > 0.5 ? 'strobe' : 'peony',
             secondaryColor: color,
@@ -209,7 +210,7 @@ function Scene({
 
         // t = 280ms: right companion mega shell
         scheduleCompanion(280, () => {
-          rocketStore.addRocket(pos.clone(), '#ffd166', {
+          rocketStore.addRocket(origin.clone(), '#ffd166', {
             tier: 'mega',
             shape: Math.random() > 0.5 ? 'willow' : 'strobe',
             secondaryColor: color,

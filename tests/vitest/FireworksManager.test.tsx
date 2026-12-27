@@ -446,6 +446,30 @@ describe('FireworksManager', () => {
       expect(light.intensity).toBe(0);
     }
 
+    // Rewinding clock (age < 0) keeps a newly triggered flash silent until age >= 0
+    simTime = 5.0;
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(1, 2, 3), '#ffffff', {
+        shape: 'peony',
+        driftX: 0,
+        driftZ: 0,
+      });
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.016);
+    });
+    expect(lights[0].intensity).toBeGreaterThan(0);
+
+    // Wait until a clock rewind would make age < 0 (slot was spawned at 5.0)
+    // Note: FireworksManager updates simTimeRef = uTime before running flashes,
+    // so simulate by spawning at 5.0 and triggering next frame at 4.0.
+    // On that frame, no new explosion runs; only existing flash slot evaluates age = -1.
+    simTime = 4.0;
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.016);
+    });
+    expect(lights[0].intensity).toBe(0);
+
     clockSpy.mockRestore();
     await renderer.unmount();
   });

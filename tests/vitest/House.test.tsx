@@ -232,4 +232,23 @@ describe('House', () => {
     frameCb({ clock: { getElapsedTime: () => 1.5 } });
     expect(mockClonedMaterial.color.setRGB).not.toHaveBeenCalled();
   });
+
+  it('continues flickering cleanly after React StrictMode mount-cleanup-remount cycle', () => {
+    const onShootRocket = vi.fn();
+    vi.spyOn(Math, 'random').mockReturnValue(0.8);
+
+    const { unmount } = render(
+      <React.StrictMode>
+        <House position={[0, 0, 0]} onShootRocket={onShootRocket} />
+      </React.StrictMode>
+    );
+
+    const frameCb = useFrameCallbacks[useFrameCallbacks.length - 1];
+    mockClonedMaterial.color.setRGB.mockClear();
+    frameCb({ clock: { getElapsedTime: () => 2.5 } });
+    expect(mockClonedMaterial.color.setRGB).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(mockClonedMaterial.dispose).toHaveBeenCalled();
+  });
 });

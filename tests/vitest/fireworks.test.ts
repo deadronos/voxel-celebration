@@ -289,8 +289,9 @@ describe('active index tracking and deactivateParticleAt', () => {
 });
 
 describe('aerodynamic drag physics', () => {
-  it('integrateDragFactor matches ballistic limit at zero drag and exponential decay for positive drag', () => {
+  it('integrateDragFactor matches ballistic limit at zero/negative drag and exponential decay for positive drag', () => {
     expect(integrateDragFactor(1.5, 0)).toBeCloseTo(1.5, 6);
+    expect(integrateDragFactor(1.5, -2.0)).toBeCloseTo(1.5, 6);
     expect(integrateDragFactor(1.5, 1e-5)).toBeCloseTo(1.5, 6);
     expect(integrateDragFactor(1.0, 2.0)).toBeCloseTo((1 - Math.exp(-2)) / 2, 6);
     expect(integrateDragFactor(0, 2.0)).toBe(0);
@@ -352,6 +353,29 @@ describe('applyCoolingColor', () => {
     applyCoolingColor(3.0, 3.0, 3.0, 0.5, 0.4, 2, 1.0, a);
     applyCoolingColor(3.0, 3.0, 3.0, 0.5, 0.4 + Math.PI / 28, 2, 1.0, b);
     expect(a.r).not.toBeCloseTo(b.r, 3);
+  });
+
+  it('clamps out-of-range twinkle, negative RGB, and NaN progress without producing negative or NaN values', () => {
+    const out = new THREE.Color();
+
+    // High twinkle that would drive raw mod < 0 must clamp to >= 0
+    applyCoolingColor(3.0, 2.0, 1.0, 0.5, (Math.PI * 1.5) / 28 - (2 * 1.73) / 28, 2, 3.0, out);
+    expect(out.r).toBeGreaterThanOrEqual(0);
+    expect(out.g).toBeGreaterThanOrEqual(0);
+    expect(out.b).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(out.r) && Number.isFinite(out.g) && Number.isFinite(out.b)).toBe(true);
+
+    // Negative base RGB clamps to 0
+    applyCoolingColor(-2.0, -0.5, 1.0, 0.3, 0.4, 0, 0, out);
+    expect(out.r).toBe(0);
+    expect(out.g).toBe(0);
+    expect(out.b).toBeCloseTo(1.0, 5);
+
+    // NaN progress yields exact zero
+    applyCoolingColor(3.0, 3.0, 3.0, Number.NaN, 0.5, 0, 0, out);
+    expect(out.r).toBe(0);
+    expect(out.g).toBe(0);
+    expect(out.b).toBe(0);
   });
 });
 
