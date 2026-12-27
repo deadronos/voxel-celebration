@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { SkyLantern, computeLanternScale } from '@/components/SkyLantern';
+import { MAX_FRAME_DELTA } from '@/constants';
 import type { Group } from 'three';
 
 describe('SkyLantern', () => {
@@ -68,5 +69,31 @@ describe('SkyLantern', () => {
     expect(computeLanternScale(34)).toBe(1);
     expect(computeLanternScale(37)).toBeCloseTo(0.5, 5);
     expect(computeLanternScale(40)).toBe(0);
+  });
+
+  it('clamps frame delta to [0, MAX_FRAME_DELTA] during ascent', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0); // deterministic randomColor, randomOffset, and speed = 0.5
+
+    const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 10, 0]} />);
+    const groupNode = renderer.scene.findByType('Group');
+    const group = groupNode.instance as unknown as Group;
+
+    const y0 = group.position.y;
+
+    // Huge positive delta must be clamped to MAX_FRAME_DELTA (0.05 * 0.5 = 0.025)
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 10);
+    });
+    expect(group.position.y).toBeCloseTo(y0 + 0.5 * MAX_FRAME_DELTA, 6);
+
+    const yAfterClampedStep = group.position.y;
+
+    // Negative delta must be clamped to 0 (no downward jump)
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, -5);
+    });
+    expect(group.position.y).toBeCloseTo(yAfterClampedStep, 6);
+
+    await renderer.unmount();
   });
 });

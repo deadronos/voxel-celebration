@@ -16,14 +16,29 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
   const [hovered, setHovered] = useState(false);
   const [x, y, z] = position;
 
-  const { solid } = useMemo(() => buildLaunchPadVoxels(false), []);
-  const { emissive } = useMemo(() => buildLaunchPadVoxels(hovered), [hovered]);
+  const { solid, emissive } = useMemo(() => buildLaunchPadVoxels(false), []);
 
-  const beaconMaterial = getVoxelMaterial({
-    emissive: hovered ? '#00ffff' : '#ffaa33',
-    emissiveIntensity: hovered ? 2.2 : 1.1,
-    toneMapped: false,
-  });
+  const idleBeaconMaterial = useMemo(
+    () =>
+      getVoxelMaterial({
+        color: '#000000',
+        emissive: '#ffaa33',
+        emissiveIntensity: 1.1,
+        toneMapped: false,
+      }),
+    []
+  );
+
+  const hoverBeaconMaterial = useMemo(
+    () =>
+      getVoxelMaterial({
+        color: '#000000',
+        emissive: '#00ffff',
+        emissiveIntensity: 2.2,
+        toneMapped: false,
+      }),
+    []
+  );
 
   return (
     <group position={[x, y, z]}>
@@ -41,7 +56,7 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
         {emissive.length > 0 ? (
           <InstancedVoxels
             instances={emissive}
-            material={beaconMaterial}
+            material={hovered ? hoverBeaconMaterial : idleBeaconMaterial}
             castShadow={false}
             receiveShadow={false}
           />

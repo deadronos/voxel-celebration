@@ -1,26 +1,35 @@
-import { memo, useMemo } from 'react';
-import type { Vector3 } from 'three';
+import { memo, useCallback, useMemo } from 'react';
+import { Vector3 } from 'three';
 
 import { Ground, Tree, StreetLight, Bush, VillageDetails } from './components/Environment';
 import { IceLake } from './components/IceLake';
 import House from './components/House';
 import { ChimneySmoke } from './components/ChimneySmoke';
 import { LaunchPad } from './components/LaunchPad';
+import { WORLD_OFFSET_Y } from './constants';
 import { generateVillageLayout } from './utils/villageLayout';
 
 type SceneWorldProps = {
   onShootRocket: (startPos: Vector3, color: string) => void;
   seed?: number;
+  paused?: boolean;
 };
 
-function SceneWorldComponent({ onShootRocket, seed }: SceneWorldProps) {
+function SceneWorldComponent({ onShootRocket, seed, paused = false }: SceneWorldProps) {
   const layout = useMemo(() => {
     const chosenSeed = seed ?? Math.floor(Math.random() * 0xffffffff);
     return generateVillageLayout(chosenSeed);
   }, [seed]);
 
+  const handleShootFromWorld = useCallback(
+    (localPos: Vector3, color: string) => {
+      onShootRocket(new Vector3(localPos.x, localPos.y + WORLD_OFFSET_Y, localPos.z), color);
+    },
+    [onShootRocket]
+  );
+
   return (
-    <group position={[0, -2, 0]}>
+    <group position={[0, WORLD_OFFSET_Y, 0]}>
       {/* Curated warm village key lights (replaces per-instance pointLights for shader performance) */}
       <pointLight
         position={[layout.squareCenter[0], 4.5, layout.squareCenter[1]]}
@@ -55,11 +64,12 @@ function SceneWorldComponent({ onShootRocket, seed }: SceneWorldProps) {
         <House
           key={house.key}
           position={house.position}
-          onShootRocket={onShootRocket}
+          onShootRocket={handleShootFromWorld}
           rotation={house.rotation}
           width={house.width}
           height={house.height}
           depth={house.depth}
+          paused={paused}
         />
       ))}
 
@@ -77,7 +87,7 @@ function SceneWorldComponent({ onShootRocket, seed }: SceneWorldProps) {
         <LaunchPad
           key={`pad-${index}-${pos.join(',')}`}
           position={pos}
-          onShootMega={onShootRocket}
+          onShootMega={handleShootFromWorld}
         />
       ))}
 

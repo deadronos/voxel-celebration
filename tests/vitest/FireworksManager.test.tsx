@@ -1,8 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Clock, Color, type InstancedMesh, Vector3 } from 'three';
+import { MAX_FRAME_DELTA } from '@/constants';
 import { rocketStore } from '@/utils/rocketStore';
 
 type StepRocketPosition = (
@@ -28,6 +29,11 @@ describe('FireworksManager', () => {
   });
   beforeEach(() => {
     stepRocketPositionMock.mockReset();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  });
+  afterEach(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    vi.restoreAllMocks();
   });
 
   it('initializes an instanced particle mesh with max capacity, drawing nothing yet', async () => {
@@ -223,6 +229,71 @@ describe('FireworksManager', () => {
     expect(cyanBrightness).toBeGreaterThan(whiteBrightness);
     expect(whiteBrightness).toBeGreaterThanOrEqual(2.4);
     expect(whiteBrightness).toBeLessThanOrEqual(2.8);
+  });
+
+  it('does not subscribe to rocketStore (avoids React re-renders on rocket changes)', async () => {
+    const subscribeSpy = vi.spyOn(rocketStore, 'subscribe');
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(0, 0, 0), '#00ffff');
+    });
+
+    expect(subscribeSpy).not.toHaveBeenCalled();
+
+    await renderer.unmount();
+  });
+
+  it('clamps large positive and negative frame deltas to [0, MAX_FRAME_DELTA]', async () => {
+    stepRocketPositionMock.mockReturnValue({ newY: 1, exploded: false });
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(0, 0, 0), '#ff00ff');
+    });
+
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 5.0);
+    });
+    expect(stepRocketPositionMock).toHaveBeenCalledWith(0, 15, MAX_FRAME_DELTA, expect.any(Number));
+
+    stepRocketPositionMock.mockClear();
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, -2.0);
+    });
+    expect(stepRocketPositionMock).toHaveBeenCalledWith(1, 15, 0, expect.any(Number));
+
+    await renderer.unmount();
+  });
+
+  it('returns early in useFrame when document.hidden is true', async () => {
+    stepRocketPositionMock.mockReturnValue({ newY: 1, exploded: false });
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(0, 0, 0), '#ffff00');
+    });
+
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(2, 0.016);
+    });
+
+    expect(stepRocketPositionMock).not.toHaveBeenCalled();
+
+    await renderer.unmount();
   });
 });
 

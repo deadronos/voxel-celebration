@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useMemo, useState, useEffect, type FC } from 'react';
+import { useLayoutEffect, useRef, useMemo, useEffect, type FC } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { RocketData } from '@/types';
+import { MAX_FRAME_DELTA } from '@/constants';
 import { rocketStore } from '@/utils/rocketStore';
 import { stepRocketPosition } from '@/utils/rocket';
 import {
@@ -39,12 +39,6 @@ const RocketMaterial = getVoxelMaterial({
 });
 
 export const FireworksManager: FC = () => {
-  const [rockets, setRockets] = useState<RocketData[]>([]);
-
-  useEffect(() => {
-    return rocketStore.subscribe(setRockets);
-  }, []);
-
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const rocketMeshRef = useRef<THREE.InstancedMesh>(null);
   const lightRefs = useRef<(THREE.PointLight | null)[]>([]);
@@ -101,12 +95,17 @@ export const FireworksManager: FC = () => {
   };
 
   useFrame((state, delta) => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+
     const uTime = state.clock.getElapsedTime();
     simTimeRef.current = uTime;
 
     const rocketMesh = rocketMeshRef.current;
     const particleMesh = meshRef.current;
     if (!rocketMesh || !particleMesh) return;
+
+    const rockets = rocketStore.getRockets();
+    const dt = Math.min(Math.max(delta, 0), MAX_FRAME_DELTA);
 
     // Safety: cap rocket count to buffer size
     const activeCount = Math.min(rockets.length, MAX_ROCKETS);
@@ -130,7 +129,7 @@ export const FireworksManager: FC = () => {
           yPositionsRef.current.set(rocket.id, currentY);
         }
 
-        const { newY, exploded } = stepRocketPosition(currentY, 15, delta, rocket.targetHeight);
+        const { newY, exploded } = stepRocketPosition(currentY, 15, dt, rocket.targetHeight);
         tempRocket.position.set(rocket.position.x, newY, rocket.position.z);
         if (!exploded) addTrailParticle(tempRocket.position, rocket.color);
         yPositionsRef.current.set(rocket.id, newY);

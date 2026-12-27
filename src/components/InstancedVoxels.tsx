@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type FC } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC } from 'react';
 import * as THREE from 'three';
 import { getSharedBoxGeometry, getVoxelMaterial } from '@/utils/threeCache';
 
@@ -27,6 +27,7 @@ export const InstancedVoxels: FC<InstancedVoxelsProps> = ({
 
   const sharedGeometry = getSharedBoxGeometry();
   const sharedMaterial = material ?? getVoxelMaterial();
+  const [initialMaterial] = useState(() => sharedMaterial);
 
   useLayoutEffect(() => {
     const mesh = meshRef.current;
@@ -74,7 +75,8 @@ export const InstancedVoxels: FC<InstancedVoxelsProps> = ({
   return (
     <instancedMesh
       ref={meshRef}
-      args={[sharedGeometry, sharedMaterial, instances.length]}
+      args={[sharedGeometry, initialMaterial, instances.length]}
+      material={sharedMaterial}
       castShadow={castShadow}
       receiveShadow={receiveShadow}
       dispose={null}

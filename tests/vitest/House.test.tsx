@@ -31,6 +31,7 @@ describe('House', () => {
   });
 
   afterEach(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     vi.useRealTimers();
   });
 
@@ -103,5 +104,75 @@ describe('House', () => {
 
     const { container } = render(<House position={[0, 0, 0]} onShootRocket={onShootRocket} />);
     expect(container.querySelector('pointlight')).toBeFalsy();
+  });
+
+  it('does not schedule or fire while document.hidden is true and resumes without bursting', () => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    const onShootRocket = vi.fn();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    render(<House position={[0, 0, 0]} onShootRocket={onShootRocket} />);
+
+    // Hidden on mount: advancing a long time must not fire any rockets
+    vi.advanceTimersByTime(60_000);
+    expect(onShootRocket).not.toHaveBeenCalled();
+
+    // Returning to visible schedules exactly one fresh timer (no catch-up burst)
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(onShootRocket).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(4900);
+    expect(onShootRocket).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(200);
+    expect(onShootRocket).toHaveBeenCalledTimes(1);
+
+    // Hiding again cancels the newly scheduled pending timer
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.advanceTimersByTime(60_000);
+    expect(onShootRocket).toHaveBeenCalledTimes(1);
+  });
+
+  it('guards against firing if document.hidden becomes true right before a timeout callback runs', () => {
+    const capturedCallbacks: Array<() => void> = [];
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((cb: TimerHandler) => {
+      capturedCallbacks.push(cb as () => void);
+      return 1 as unknown as ReturnType<typeof setTimeout>;
+    }) as unknown as typeof setTimeout);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    const onShootRocket = vi.fn();
+    render(<House position={[0, 0, 0]} onShootRocket={onShootRocket} />);
+
+    expect(capturedCallbacks).toHaveLength(1);
+
+    // Flip hidden without dispatching visibilitychange to simulate a racing timer callback
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    capturedCallbacks[0]();
+
+    expect(onShootRocket).not.toHaveBeenCalled();
+  });
+
+  it('cancels pending timers when paused is true and resumes when toggled back to false', () => {
+    const onShootRocket = vi.fn();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    const { rerender } = render(<House position={[0, 0, 0]} onShootRocket={onShootRocket} />);
+
+    vi.advanceTimersByTime(3000);
+    expect(onShootRocket).not.toHaveBeenCalled();
+
+    rerender(<House position={[0, 0, 0]} onShootRocket={onShootRocket} paused />);
+    vi.advanceTimersByTime(60_000);
+    expect(onShootRocket).not.toHaveBeenCalled();
+
+    rerender(<House position={[0, 0, 0]} onShootRocket={onShootRocket} paused={false} />);
+    vi.advanceTimersByTime(4900);
+    expect(onShootRocket).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(200);
+    expect(onShootRocket).toHaveBeenCalledTimes(1);
   });
 });

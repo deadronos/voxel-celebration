@@ -1,7 +1,9 @@
-import { Suspense, useEffect, useState, lazy } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, lazy } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
+import type { Vector3 } from 'three';
 
 import { DynamicResScaler } from './components/DynamicResScaler';
+import { WORLD_OFFSET_Y } from './constants';
 import { rocketStore } from './utils/rocketStore';
 
 const SceneWorld = lazy(() => import('./SceneWorld'));
@@ -24,28 +26,44 @@ type IdleWindow = Window & {
   cancelIdleCallback?: (handle: IdleCallbackHandle) => void;
 };
 
-export const scheduleIdle = (callback: () => void, timeout: number): (() => void) => {
+const IDLE_DEADLINE_MS = 300;
+
+export const scheduleIdle = (callback: () => void, delay: number): (() => void) => {
   if (typeof window === 'undefined') {
     callback();
     return () => {};
   }
 
   const win = window as IdleWindow;
+  let idleHandle: IdleCallbackHandle | undefined;
+  let cancelled = false;
 
-  if (win.requestIdleCallback) {
-    const handle = win.requestIdleCallback(() => callback(), { timeout });
-    return () => {
-      win.cancelIdleCallback?.(handle);
-    };
-  }
+  const timerHandle = window.setTimeout(() => {
+    if (cancelled) return;
+    if (win.requestIdleCallback) {
+      idleHandle = win.requestIdleCallback(
+        () => {
+          if (!cancelled) callback();
+        },
+        { timeout: Math.min(delay, IDLE_DEADLINE_MS) }
+      );
+    } else {
+      callback();
+    }
+  }, delay);
 
-  const handle = window.setTimeout(callback, timeout);
-  return () => window.clearTimeout(handle);
+  return () => {
+    cancelled = true;
+    window.clearTimeout(timerHandle);
+    if (idleHandle !== undefined) {
+      win.cancelIdleCallback?.(idleHandle);
+    }
+  };
 };
 
 function FirstPaintGround() {
   return (
-    <mesh position={[0, -2.5, 0]} receiveShadow>
+    <mesh position={[0, WORLD_OFFSET_Y - 0.5, 0]} receiveShadow>
       <boxGeometry args={[80, 1, 80]} />
       <meshStandardMaterial color="#151d33" />
     </mesh>
@@ -97,6 +115,16 @@ function Scene({
   contextLost,
 }: SceneProps) {
   const enableShadows = enableWorld && !contextLost;
+  const contextLostRef = useRef(contextLost);
+
+  useEffect(() => {
+    contextLostRef.current = contextLost;
+  }, [contextLost]);
+
+  const handleShootRocket = useCallback((pos: Vector3, color: string) => {
+    if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) return;
+    rocketStore.addRocket(pos, color);
+  }, []);
 
   return (
     <>
@@ -137,8 +165,8 @@ function Scene({
 
       {enableWorld && (
         <Suspense fallback={null}>
-          <SceneInteraction onShoot={(pos, col) => rocketStore.addRocket(pos, col)} />
-          <SceneWorld onShootRocket={(pos, col) => rocketStore.addRocket(pos, col)} />
+          <SceneInteraction onShoot={handleShootRocket} />
+          <SceneWorld onShootRocket={handleShootRocket} paused={contextLost} />
         </Suspense>
       )}
 
