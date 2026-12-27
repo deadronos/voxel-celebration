@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, memo, type FC } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { InstancedVoxels } from './InstancedVoxels';
 import * as THREE from 'three';
-import { COLORS } from '../constants';
+import { COLORS, MAX_FRAME_DELTA } from '../constants';
 import { buildSkyLanternVoxels } from '@/utils/voxelModels';
 import { getFireworksParticleMaterial } from '@/utils/threeCache';
 
@@ -45,9 +45,10 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
     if (!groupRef.current) return;
 
     const time = state.clock.elapsedTime + randomOffset;
+    const dt = Math.min(Math.max(delta, 0), MAX_FRAME_DELTA);
 
     // Continuous Upward movement
-    groupRef.current.position.y += speed * delta;
+    groupRef.current.position.y += speed * dt;
 
     // Reset to bottom if it goes too high (looping effect)
     if (groupRef.current.position.y > MAX_Y) {

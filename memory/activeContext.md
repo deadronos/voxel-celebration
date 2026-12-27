@@ -2,6 +2,10 @@
 
 ## Current focus
 
+- **Umbrella #84 correctness & runtime stability fixes (issues #68, #69, #70):**
+  - #68: Exported canonical `WORLD_OFFSET_Y = -2` and `MAX_FRAME_DELTA = 0.05` in `src/constants.ts`; aligned `SceneWorld`, `SceneLanterns`, `SceneInteraction`, and `FirstPaintGround`; translated local `House` and `LaunchPad` spawn coordinates into world space with a fresh `Vector3` in `SceneWorld`.
+  - #69: Paused `House` rocket timers on `paused` or `document.hidden` (no catch-up burst on `visibilitychange`), guarded `handleShootRocket` on `contextLost`/`document.hidden`, cleared queued rockets on WebGL context loss (`rocketStore.clear()`), early-returned `FireworksManager` `useFrame` when hidden, and clamped frame deltas to `[0, MAX_FRAME_DELTA]` in `FireworksManager` and `SkyLantern`.
+  - #70: Stabilized `SceneCanvas` `handleShootRocket` via `contextLostRef`, removed `rocketStore.subscribe` React state from `FireworksManager`, cached `LaunchPad` idle/hover beacon materials without rebuilding voxels, passed `InstancedVoxels` `material` as a prop (preserving `InstancedMesh` across material swaps and re-applying updated material on length-triggered recreation), and implemented delay-then-idle staggering in `scheduleIdle`.
 - **v0.0.9 shipped (`30563fe`, PR #66, closes #65 & #58):** Fixed WebGL context crash and GPU VRAM leaks:
   - Pinned `IceLake` `MeshReflectorMaterial` to fixed `LAKE_REFLECT_RESOLUTION = 256` (decoupled from dynamic DPR, stopping unbounded HalfFloat FBO + BlurPass VRAM leaks on HiDPI displays and tab switches).
   - Hardened `DynamicResScaler` with `visibilitychange` resets, `elapsed > 2000ms` stall discarding, and `MAX_DPR_CEILING = 1.5`.

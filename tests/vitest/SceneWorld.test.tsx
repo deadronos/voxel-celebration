@@ -1,8 +1,11 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
+import { Vector3 } from 'three';
+import { WORLD_OFFSET_Y } from '@/constants';
 
 const houseProps: Array<Record<string, unknown>> = [];
+const launchPadProps: Array<Record<string, unknown>> = [];
 const streetLightProps: Array<Record<string, unknown>> = [];
 const treeProps: Array<Record<string, unknown>> = [];
 const bushProps: Array<Record<string, unknown>> = [];
@@ -48,7 +51,10 @@ vi.mock('@/components/IceLake', () => ({
 }));
 
 vi.mock('@/components/LaunchPad', () => ({
-  LaunchPad: (_props: Record<string, unknown>) => <div data-testid="launchpad" />,
+  LaunchPad: (props: Record<string, unknown>) => {
+    launchPadProps.push(props);
+    return <div data-testid="launchpad" />;
+  },
 }));
 
 import SceneWorld from '@/SceneWorld';
@@ -61,8 +67,9 @@ describe('SceneWorld', () => {
     expect(container.querySelector('group')).toBeTruthy();
   });
 
-  it('renders expected counts and wires onShootRocket into houses', () => {
+  it('renders expected counts and wires translated onShootRocket into houses and launch pads', () => {
     houseProps.length = 0;
+    launchPadProps.length = 0;
     streetLightProps.length = 0;
     treeProps.length = 0;
     bushProps.length = 0;
@@ -72,9 +79,10 @@ describe('SceneWorld', () => {
     const callback = vi.fn();
     const { container } = render(<SceneWorld onShootRocket={callback} />);
 
-    // Group wrapper exists
+    // Group wrapper exists at WORLD_OFFSET_Y
     const group = container.querySelector('group');
     expect(group).toBeTruthy();
+    expect(group?.getAttribute('position')).toBe(`0,${WORLD_OFFSET_Y},0`);
 
     expect(groundRendered).toBeGreaterThanOrEqual(1);
 
@@ -87,12 +95,41 @@ describe('SceneWorld', () => {
     expect(uniqLightPos.size).toBe(5);
     expect(uniqTreePos.size).toBe(6);
     expect(uniqBushPos.size).toBe(6);
+    expect(launchPadProps.length).toBeGreaterThanOrEqual(1);
 
     // Curated village key lights replace per-instance pointLights
     expect(container.querySelectorAll('pointlight')).toHaveLength(3);
 
-    expect(houseProps.every((p) => p.onShootRocket === callback)).toBe(true);
+    const houseCallback = houseProps[0].onShootRocket as (pos: Vector3, color: string) => void;
+    expect(typeof houseCallback).toBe('function');
+    expect(houseCallback).not.toBe(callback);
+    expect(houseProps.every((p) => p.onShootRocket === houseCallback)).toBe(true);
+    expect(launchPadProps.every((p) => p.onShootMega === houseCallback)).toBe(true);
+    expect(houseProps.every((p) => p.paused === false)).toBe(true);
+
+    // Calling the translated adapter offsets Y by WORLD_OFFSET_Y without mutating input
+    const localPos = new Vector3(3, 7, -4);
+    houseCallback(localPos, '#ff00ff');
+    expect(callback).toHaveBeenCalledTimes(1);
+    const [worldPos, color] = callback.mock.calls[0] as [Vector3, string];
+    expect(worldPos).not.toBe(localPos);
+    expect(worldPos.x).toBe(3);
+    expect(worldPos.y).toBe(7 + WORLD_OFFSET_Y);
+    expect(worldPos.z).toBe(-4);
+    expect(color).toBe('#ff00ff');
+    // Original local Vector3 must remain unmutated
+    expect(localPos.y).toBe(7);
+
     expect(chimneySmokeProps).toHaveLength(1);
     expect((chimneySmokeProps[0].houses as unknown[]).length).toBe(5);
+  });
+
+  it('forwards paused prop to all House instances', () => {
+    houseProps.length = 0;
+
+    render(<SceneWorld onShootRocket={mockOnShootRocket} paused />);
+
+    expect(houseProps).toHaveLength(5);
+    expect(houseProps.every((p) => p.paused === true)).toBe(true);
   });
 });

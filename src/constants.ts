@@ -60,3 +60,14 @@ export const VOXEL_SIZE = 0.25;
  * terraced snowdrifts, shorelines, and cobblestone paths within a tight instance budget.
  */
 export const TERRAIN_STEP = 0.5;
+
+/**
+ * Vertical world-space offset applied to the village, sky lanterns, and interaction plane.
+ */
+export const WORLD_OFFSET_Y = -2;
+
+/**
+ * Maximum simulation delta (in seconds) per animation frame to prevent large jumps
+ * after tab suspension or frame stalls.
+ */
+export const MAX_FRAME_DELTA = 0.05;

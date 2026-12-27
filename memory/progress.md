@@ -2,6 +2,7 @@
 
 **What works (current state):**
 
+- **Correctness & runtime stability fixes (umbrella #84, closes #68, #69, #70):** Canonical `WORLD_OFFSET_Y`/`MAX_FRAME_DELTA` constants and world-space spawn translation for `House`/`LaunchPad`; background-tab and `contextLost` launch suppression plus `rocketStore.clear()` on context loss and `[0, MAX_FRAME_DELTA]` clamping; stable `handleShootRocket`, zero-re-render `FireworksManager`, cached `LaunchPad` hover beacon materials, `InstancedVoxels` prop-based material swap, and true delay-then-idle `scheduleIdle`. **31 test files / 141 unit tests passing.**
 - **v0.0.9 WebGL stability & GPU disposal hardening (PR #66, closes #65 & #58):** Fixed `IceLake` `MeshReflectorMaterial` VRAM leak (pinned `LAKE_REFLECT_RESOLUTION = 256`), hardened `DynamicResScaler` (`visibilitychange` guard, `2000ms` stall filter, `1.5×` DPR cap), set `EffectComposer` `multisampling={0}`, added explicit `InstancedMesh` buffer disposal (`InstancedVoxels`, `FireworksManager`, `ChimneySmoke`), and improved `webglcontextlost` recovery. Verified live 20+ minutes at a flat `22.6 MB` heap with zero crashes.
 - **v0.0.8 performance, visual polish & hygiene (PRs #62, #63, #64, closing #58, #59, #61):**
   - 60 Hz DPR recovery hysteresis, curated 3-light village key budget + max 4 firework lights, and idle short-circuiting in `FireworksManager`.

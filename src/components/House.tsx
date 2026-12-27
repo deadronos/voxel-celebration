@@ -12,6 +12,7 @@ interface HouseProps {
   width?: number;
   height?: number;
   depth?: number;
+  paused?: boolean;
 }
 
 const yAxis = new THREE.Vector3(0, 1, 0);
@@ -23,6 +24,7 @@ const House: FC<HouseProps> = ({
   width = 4,
   height = 3,
   depth = 4,
+  paused = false,
 }) => {
   const [x, y, z] = position;
 
@@ -40,13 +42,32 @@ const House: FC<HouseProps> = ({
   );
 
   useEffect(() => {
-    let timeoutId: ReturnType<typeof setTimeout>;
+    if (paused) return;
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+
+    const clearTimer = () => {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+        timeoutId = undefined;
+      }
+    };
 
     const scheduleNext = () => {
+      if (cancelled || paused || (typeof document !== 'undefined' && document.hidden)) {
+        return;
+      }
+
       // Random delay between 5 and 15 seconds
       const delay = (Math.random() * 10 + 5) * 1000;
 
       timeoutId = setTimeout(() => {
+        timeoutId = undefined;
+        if (cancelled || paused || (typeof document !== 'undefined' && document.hidden)) {
+          return;
+        }
+
         // Shoot!
         const randomColor = COLORS.fireworks[Math.floor(Math.random() * COLORS.fireworks.length)];
 
@@ -65,10 +86,29 @@ const House: FC<HouseProps> = ({
       }, delay);
     };
 
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        clearTimer();
+      } else {
+        clearTimer();
+        scheduleNext();
+      }
+    };
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+
     scheduleNext();
 
-    return () => clearTimeout(timeoutId);
-  }, [depth, height, onShootRocket, rotation, width, x, y, z]);
+    return () => {
+      cancelled = true;
+      clearTimer();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
+    };
+  }, [depth, height, onShootRocket, paused, rotation, width, x, y, z]);
 
   return (
     <group position={[x, y, z]} rotation={[0, rotation, 0]}>

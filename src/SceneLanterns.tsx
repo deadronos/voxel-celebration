@@ -1,4 +1,5 @@
 import { SkyLantern } from './components/SkyLantern';
+import { WORLD_OFFSET_Y } from './constants';
 
 export const SKY_LANTERNS: ReadonlyArray<readonly [number, number, number]> = [
   [-5, 5, -5],
@@ -13,7 +14,7 @@ export const SKY_LANTERNS: ReadonlyArray<readonly [number, number, number]> = [
 
 export default function SceneLanterns() {
   return (
-    <group position={[0, -2, 0]}>
+    <group position={[0, WORLD_OFFSET_Y, 0]}>
       {SKY_LANTERNS.map((pos) => (
         <SkyLantern key={pos.join(',')} position={pos} />
       ))}
