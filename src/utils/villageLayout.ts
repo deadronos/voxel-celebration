@@ -1,3 +1,4 @@
+import { LAKE_CENTER_X, LAKE_CENTER_Z, LAKE_RADIUS_X, LAKE_RADIUS_Z } from '@/constants';
 import { createRng, type Rng } from './voxelBuilder';
 
 export type Vec3 = readonly [number, number, number];
@@ -28,11 +29,6 @@ export type VillageLayout = Readonly<{
   launchPads: readonly Vec3[];
   bushes: readonly Vec3[];
 }>;
-
-const LAKE_CENTER_X = 0;
-const LAKE_CENTER_Z = 16.5;
-const LAKE_RADIUS_X = 9.2;
-const LAKE_RADIUS_Z = 4.9;
 
 function roughLakeDistance(x: number, z: number): number {
   return Math.hypot((x - LAKE_CENTER_X) / LAKE_RADIUS_X, (z - LAKE_CENTER_Z) / LAKE_RADIUS_Z);
@@ -78,7 +74,6 @@ function shuffle<T>(items: readonly T[], rng: Rng): T[] {
 }
 
 function pickClearPoint(
-  rng: Rng,
   sampler: () => readonly [number, number],
   isValid: (x: number, z: number) => boolean,
   fallback: readonly [number, number],
@@ -152,7 +147,6 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
     };
 
     const sectorCandidate = pickClearPoint(
-      rng,
       () => {
         const a = baseAngle + range(rng, -0.35, 0.35);
         const r = range(rng, 7.6, 13.6);
@@ -179,7 +173,6 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
       ? sectorCandidate
       : (() => {
           const wideCandidate = pickClearPoint(
-            rng,
             () => {
               const a = range(rng, -Math.PI, Math.PI);
               const r = range(rng, 7.0, 15.6);
@@ -226,7 +219,6 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
   for (let i = 0; i < 4; i++) {
     const baseAngle = padSectors[i];
     const [px, pz] = pickClearPoint(
-      rng,
       () => {
         const a = baseAngle + range(rng, -0.28, 0.28);
         const r = range(rng, 14.5, 18.2);
@@ -261,7 +253,6 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
   for (let i = 0; i < 4; i++) {
     const [tx, tz] = lightTargets[i];
     const [lx, lz] = pickClearPoint(
-      rng,
       () => [tx + range(rng, -2.5, 2.5), tz + range(rng, -2.5, 2.5)],
       (x, z) => {
         if (Math.hypot(x, z) > 14.5) return false;
@@ -322,7 +313,6 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
     };
 
     const primary = pickClearPoint(
-      rng,
       () => {
         const a = range(rng, 0, Math.PI * 2);
         const r = range(rng, minR, maxR);
@@ -336,7 +326,6 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
     let [tx, tz] = primary;
     if (!Number.isFinite(tx)) {
       [tx, tz] = pickClearPoint(
-        rng,
         () => {
           const a = range(rng, 0, Math.PI * 2);
           const r = range(rng, 5.2, 16.4);
@@ -369,7 +358,6 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
   for (let i = 0; i < 6; i++) {
     const anchor = houses[i % houses.length];
     const [bx, bz] = pickClearPoint(
-      rng,
       () => {
         const a = range(rng, 0, Math.PI * 2);
         const r = anchor.padRadius + range(rng, 0.2, 2.4);

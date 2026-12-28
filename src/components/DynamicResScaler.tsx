@@ -10,13 +10,17 @@ const RECOVERY_FPS_MARGIN = 2; // Allow recovery at >= 58 FPS (reachable on 60 H
 const RECOVERY_STREAK_REQUIRED = 3; // Require 3 consecutive healthy checks (1.5s) before stepping up
 const MIN_DPR = 0.5;
 const MAX_DPR_CEILING = 1.5; // Cap at 1.5x to prevent 4x VRAM / fillrate spikes on Retina displays
-const MAX_DPR =
-  typeof window !== 'undefined' ? Math.min(window.devicePixelRatio ?? 1, MAX_DPR_CEILING) : 1;
+
+function getDeviceMaxDpr(): number {
+  return typeof window !== 'undefined'
+    ? Math.min(window.devicePixelRatio ?? 1, MAX_DPR_CEILING)
+    : 1;
+}
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const roundDpr = (value: number) => Math.round(value * 100) / 100;
 
-const START_DPR = clamp(1.0, MIN_DPR, MAX_DPR);
+const START_DPR = 1.0;
 const STEP = 0.1;
 
 type DynamicResScalerProps = {
@@ -96,8 +100,7 @@ export function computeNextDpr(params: DprAdjustParams) {
 export function DynamicResScaler({ minDpr, maxDpr }: DynamicResScalerProps) {
   const setDpr = useThree((state) => state.setDpr);
 
-  const deviceMaxDpr =
-    typeof window !== 'undefined' ? Math.min(window.devicePixelRatio ?? 1, MAX_DPR_CEILING) : 1;
+  const deviceMaxDpr = getDeviceMaxDpr();
   const effectiveMaxDpr = clamp(maxDpr ?? deviceMaxDpr, MIN_DPR, deviceMaxDpr);
   const effectiveMinDpr = clamp(minDpr ?? MIN_DPR, MIN_DPR, effectiveMaxDpr);
   const initialDpr = clamp(START_DPR, effectiveMinDpr, effectiveMaxDpr);

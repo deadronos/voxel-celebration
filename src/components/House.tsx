@@ -4,6 +4,7 @@ import { InstancedVoxels } from './InstancedVoxels';
 import { COLORS } from '../constants';
 import * as THREE from 'three';
 import { getFireworksParticleMaterial } from '@/utils/threeCache';
+import { createRng } from '@/utils/voxelBuilder';
 import { buildHouseVoxels } from '@/utils/voxelModels';
 
 interface HouseProps {
@@ -29,11 +30,14 @@ const House: FC<HouseProps> = ({
 }) => {
   const [x, y, z] = position;
 
-  const litWindows = useMemo(() => Array.from({ length: 3 }, () => Math.random() > 0.3), []);
   const seed = useMemo(
     () => Math.abs(Math.round(x * 37 + z * 59 + width * 13 + depth * 7)) || 101,
     [depth, width, x, z]
   );
+  const litWindows = useMemo(() => {
+    const rng = createRng(seed ^ 0x2f6e);
+    return Array.from({ length: 3 }, () => rng() > 0.3);
+  }, [seed]);
 
   const { solid: solidInstances, emissive: litWindowInstances } = useMemo(
     () => buildHouseVoxels({ width, height, depth, litWindows, seed }),

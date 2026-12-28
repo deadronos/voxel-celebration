@@ -54,17 +54,11 @@ describe('House', () => {
   it('fires a rocket when the timer elapses (launch position accounts for rotation)', () => {
     const onShootRocket = vi.fn();
 
-    // Random call order in House:
-    // 1-3) 3 window light booleans
-    // 4) start delay => ((0 * 10) + 5) * 1000 = 5000ms
-    // 5) randomColor index
-    // 6) next delay
+    // Random call order in House (litWindows are now deterministic):
+    // 1) start delay => ((0 * 10) + 5) * 1000 = 5000ms
+    // 2) randomColor index
+    // 3) next delay
     const randomSpy = vi.spyOn(Math, 'random');
-
-    // Windows lit status (3 calls)
-    randomSpy.mockReturnValueOnce(0.4);
-    randomSpy.mockReturnValueOnce(0.4);
-    randomSpy.mockReturnValueOnce(0.4);
 
     // Initial delay calculation: (random * 10 + 5) * 1000
     // Let's ensure delay is 5000ms
@@ -106,20 +100,31 @@ describe('House', () => {
     expect(container.querySelector('pointlight')).toBeFalsy();
   });
 
-  it('renders without a per-house pointLight when all windows are dark', () => {
+  it('renders without a per-house pointLight', () => {
     const onShootRocket = vi.fn();
-    const randomSpy = vi.spyOn(Math, 'random');
-
-    // Windows lit status (3 calls) - all dark (<0.3)
-    randomSpy.mockReturnValueOnce(0.0);
-    randomSpy.mockReturnValueOnce(0.0);
-    randomSpy.mockReturnValueOnce(0.0);
-
-    // Initial delay
-    randomSpy.mockReturnValueOnce(0.0);
+    vi.spyOn(Math, 'random').mockReturnValue(0.0);
 
     const { container } = render(<House position={[0, 0, 0]} onShootRocket={onShootRocket} />);
     expect(container.querySelector('pointlight')).toBeFalsy();
+  });
+
+  it('derives lit windows deterministically independent of Math.random', () => {
+    const onShootRocket = vi.fn();
+    const randomSpy = vi.spyOn(Math, 'random');
+
+    randomSpy.mockReturnValue(0.0);
+    render(<House position={[10, 0, 0]} onShootRocket={onShootRocket} />);
+    const firstEmissive = instancedCalls[1]?.instances;
+
+    instancedCalls.length = 0;
+    randomSpy.mockReturnValue(0.99);
+    render(<House position={[10, 0, 0]} onShootRocket={onShootRocket} />);
+    const secondEmissive = instancedCalls[1]?.instances;
+
+    expect(firstEmissive).toBeDefined();
+    expect(secondEmissive).toBeDefined();
+    expect(firstEmissive!.length).toBeGreaterThan(0);
+    expect(secondEmissive).toEqual(firstEmissive);
   });
 
   it('does not schedule or fire while document.hidden is true and resumes without bursting', () => {

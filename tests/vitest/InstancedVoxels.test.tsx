@@ -1,4 +1,3 @@
-import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { InstancedVoxels, type VoxelInstance } from '@/components/InstancedVoxels';

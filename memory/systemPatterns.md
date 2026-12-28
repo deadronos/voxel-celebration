@@ -6,7 +6,7 @@ This document captures the high-level architecture, component responsibilities, 
 
 - **Frontend-only SPA** built with React 19, TypeScript, Tailwind CSS v4, and Vite 8.
 - **Lazy-loaded, staged 3D hydration**: `App.tsx` renders the header (supporting `?greeting=` URL customization with strict sanitization) and lazy-loads `SceneCanvas.tsx`. `SceneCanvas` stages scene subsystems via `requestIdleCallback` (`SceneWorld` → `SceneAtmosphere` → `SceneLanterns` → `FireworksManager` → `ScenePostProcessing`) with idle chunk prefetching so initial paint stays fast.
-- **Pure procedural & simulation layer (`src/utils/`)**: Voxel geometry generation, terrain carving, village layout generation, firework ring-buffer simulation, rocket stepping, and GPU cache helpers are kept pure and decoupled from R3F components for deterministic unit testing.
+- **Pure procedural & simulation layer (`src/utils/`)**: Voxel geometry generation (`voxelModels.ts` barrel re-exporting focused builders under `src/utils/models/`: `shared`, `house`, `foliage`, `props`, `terrainMesh`, `villageDetails`), terrain carving (`terrain.ts`), village layout generation (`villageLayout.ts`), firework ring-buffer simulation, rocket stepping, and GPU cache helpers are kept pure and decoupled from R3F components for deterministic unit testing. Canonical geometry/palette constants (`LAKE_*`, `COLORS.fireworks*`, `WORLD_OFFSET_Y`, `MAX_FRAME_DELTA`) are single-sourced in `src/constants.ts`.
 - **Event-driven rocket store (`src/utils/rocketStore.ts`)**: Interactive clicks (`SceneInteraction`, `LaunchPad`) and periodic cottage chimney launches (`House`) push rockets to `rocketStore`, which `FireworksManager` subscribes to directly — preventing rocket state churn from re-rendering the wider scene tree.
 
 ## Key modules & responsibilities
@@ -41,7 +41,7 @@ This document captures the high-level architecture, component responsibilities, 
 
 ## Testability & Observability
 
-- Pure logic (`voxelBuilder`, `voxelModels`, `terrain`, `villageLayout`, `fireworks`, `rocket`, `DynamicResScaler` math, `App` greeting sanitization, `indexHtmlAssets`) is unit-tested in `tests/vitest/` (32 suites, 177 tests).
+- Pure logic (`voxelBuilder`, `voxelModels`, `terrain`, `villageLayout`, `fireworks`, `rocket`, `rocketStore`, `DynamicResScaler` math, `App` greeting sanitization, `indexHtmlAssets`) is unit-tested in `tests/vitest/` (32 suites, 178 tests).
 - `DynamicResScaler` exposes `window.__FPS__` for `tests/performance.spec.ts` (Playwright FPS baseline benchmark).
 
 ---
