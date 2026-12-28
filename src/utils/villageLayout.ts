@@ -409,7 +409,9 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
 export function computeVillageKeyLightPositions(
   layout: VillageLayout
 ): readonly [Vec3, Vec3, Vec3] {
-  const [sx, sz] = layout.squareCenter;
+  const [rawSx, rawSz] = layout.squareCenter;
+  const sx = Number.isFinite(rawSx) ? rawSx : 0;
+  const sz = Number.isFinite(rawSz) ? rawSz : 0;
   const plazaLight: Vec3 = [sx, 4.5, sz];
 
   let leftW = 0;
@@ -421,6 +423,7 @@ export function computeVillageKeyLightPositions(
 
   const accumulate = (x: number, z: number, weight: number) => {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    if (dist2D(x, z, sx, sz) < 0.01) return;
     if (x < sx) {
       leftW += weight;
       leftX += x * weight;
@@ -441,10 +444,20 @@ export function computeVillageKeyLightPositions(
     accumulate(lx, lz, 1.0);
   }
 
-  const leftLight: Vec3 =
+  let leftLight: Vec3 =
     leftW > 0 ? [round2(leftX / leftW), 4.0, round2(leftZ / leftW)] : [-8.5, 4.0, -5.5];
-  const rightLight: Vec3 =
+  let rightLight: Vec3 =
     rightW > 0 ? [round2(rightX / rightW), 4.0, round2(rightZ / rightW)] : [8.5, 4.0, -5.5];
+
+  if (dist2D(leftLight[0], leftLight[2], sx, sz) < 0.5) {
+    leftLight = [round2(sx - 8.5), 4.0, round2(sz - 5.5)];
+  }
+  if (
+    dist2D(rightLight[0], rightLight[2], sx, sz) < 0.5 ||
+    dist2D(rightLight[0], rightLight[2], leftLight[0], leftLight[2]) < 0.5
+  ) {
+    rightLight = [round2(sx + 8.5), 4.0, round2(sz - 5.5)];
+  }
 
   return [plazaLight, leftLight, rightLight];
 }

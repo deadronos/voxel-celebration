@@ -155,5 +155,42 @@ describe('villageLayout', () => {
     expect(leftLights[0]).toEqual([0, 4.5, 0]);
     expect(leftLights[1]).toEqual([-5, 4.0, -2]);
     expect(leftLights[2]).toEqual([8.5, 4.0, -5.5]);
+
+    // Anchors coincident with squareCenter (including when squareCenter hits a default fallback)
+    // must still yield 3 distinct finite key lights
+    const coincidentLayout: VillageLayout = {
+      ...emptyLayout,
+      squareCenter: [8.5, -5.5],
+      houses: [
+        {
+          key: 'h1',
+          position: [8.5, 0, -5.5],
+          rotation: 0,
+          width: 4,
+          height: 3,
+          depth: 4,
+          padRadius: 3.5,
+        },
+      ],
+      streetLights: [
+        [8.5, 0, -5.5],
+        [8.5, 0, -5.5],
+      ],
+    };
+    const coincidentLights = computeVillageKeyLightPositions(coincidentLayout);
+    expect(coincidentLights[0]).toEqual([8.5, 4.5, -5.5]);
+    for (let i = 0; i < 3; i++) {
+      expect(Number.isFinite(coincidentLights[i][0])).toBe(true);
+      expect(Number.isFinite(coincidentLights[i][1])).toBe(true);
+      expect(Number.isFinite(coincidentLights[i][2])).toBe(true);
+      for (let j = i + 1; j < 3; j++) {
+        expect(
+          Math.hypot(
+            coincidentLights[i][0] - coincidentLights[j][0],
+            coincidentLights[i][2] - coincidentLights[j][2]
+          )
+        ).toBeGreaterThanOrEqual(0.5);
+      }
+    }
   });
 });

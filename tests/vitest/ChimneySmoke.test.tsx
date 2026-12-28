@@ -80,6 +80,7 @@ describe('ChimneySmoke', () => {
 
   it('uses a readable smoke material opacity and emits visible puff scales aloft', async () => {
     expect(SmokeMaterial.opacity).toBeGreaterThanOrEqual(0.45);
+    expect(SmokeMaterial.emissiveIntensity).toBeLessThan(0.88);
     expect(SmokeMaterial.transparent).toBe(true);
     expect(SmokeMaterial.depthWrite).toBe(false);
 

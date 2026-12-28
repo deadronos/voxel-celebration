@@ -255,14 +255,33 @@ describe('voxelModels', () => {
 
     const lowerY = -2 * 0.115;
     const upperY = 2 * 0.115;
-    const lowerVoxels = lantern.emissive.filter((v) => Math.abs(v.position[1] - lowerY) < 0.001);
-    const upperVoxels = lantern.emissive.filter((v) => Math.abs(v.position[1] - upperY) < 0.001);
+    // Exclude the center flame core (0, -2, 0) so we strictly test the paper shell shading gradient
+    const lowerPaper = lantern.emissive.filter(
+      (v) =>
+        Math.abs(v.position[1] - lowerY) < 0.001 && Math.hypot(v.position[0], v.position[2]) > 0.001
+    );
+    const upperPaper = lantern.emissive.filter((v) => Math.abs(v.position[1] - upperY) < 0.001);
 
-    expect(lowerVoxels.length).toBeGreaterThan(0);
-    expect(upperVoxels.length).toBeGreaterThan(0);
+    expect(lowerPaper.length).toBe(4);
+    expect(upperPaper.length).toBe(4);
 
-    const avgLower = lowerVoxels.reduce((s, v) => s + luminance(v.color), 0) / lowerVoxels.length;
-    const avgUpper = upperVoxels.reduce((s, v) => s + luminance(v.color), 0) / upperVoxels.length;
+    const avgLower = lowerPaper.reduce((s, v) => s + luminance(v.color), 0) / lowerPaper.length;
+    const avgUpper = upperPaper.reduce((s, v) => s + luminance(v.color), 0) / upperPaper.length;
     expect(avgUpper).toBeLessThan(avgLower);
+
+    // Full-height cardinal bamboo ribs along x = 0 or z = 0 for y = -2..2
+    const ribKeys = new Set(
+      lantern.solid.map(
+        (v) =>
+          `${Math.round(v.position[0] / 0.115)},${Math.round(v.position[1] / 0.115)},${Math.round(v.position[2] / 0.115)}`
+      )
+    );
+    for (let y = -2; y <= 2; y++) {
+      const r = y === -2 || y === 2 ? 1 : 2;
+      expect(ribKeys.has(`${r},${y},0`)).toBe(true);
+      expect(ribKeys.has(`${-r},${y},0`)).toBe(true);
+      expect(ribKeys.has(`0,${y},${r}`)).toBe(true);
+      expect(ribKeys.has(`0,${y},${-r}`)).toBe(true);
+    }
   });
 });
