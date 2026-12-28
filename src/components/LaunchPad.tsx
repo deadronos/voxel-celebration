@@ -2,6 +2,7 @@ import { useMemo, type FC, useState } from 'react';
 import * as THREE from 'three';
 import { VoxelModel } from './VoxelModel';
 import { InstancedVoxels } from './InstancedVoxels';
+import { COLORS } from '@/constants';
 import { getVoxelMaterial } from '@/utils/threeCache';
 import { buildLaunchPadVoxels } from '@/utils/voxelModels';
 import { pickShellShape } from '@/utils/fireworks';
@@ -11,14 +12,6 @@ interface LaunchPadProps {
   position: readonly [number, number, number];
   onShootMega: (pos: THREE.Vector3, color: string, options?: AddRocketOptions) => void;
 }
-
-const MEGA_PALETTES: ReadonlyArray<readonly [string, string]> = [
-  ['#ff3300', '#ffd166'],
-  ['#ff00ff', '#00ffff'],
-  ['#ffff00', '#ff3366'],
-  ['#00ffff', '#ffffff'],
-  ['#ffffff', '#ffd166'],
-];
 
 export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
   const [hovered, setHovered] = useState(false);
@@ -57,7 +50,7 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
         onClick={(e) => {
           e.stopPropagation();
           const [color, secondaryColor] =
-            MEGA_PALETTES[Math.floor(Math.random() * MEGA_PALETTES.length)];
+            COLORS.megaFireworks[Math.floor(Math.random() * COLORS.megaFireworks.length)];
           const shape = pickShellShape(Math.random, 'mega');
           // Launch from the tube position
           onShootMega(new THREE.Vector3(x, y + 1.8, z), color, {

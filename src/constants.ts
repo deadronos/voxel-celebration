@@ -42,6 +42,14 @@ export const COLORS = {
     '#ffffff', // White
     '#ffaa00', // Orange
   ],
+  fireworksFestive: ['#ff0044', '#00ff88', '#0088ff', '#ffcc00', '#ff00ff', '#ffffff'] as const,
+  megaFireworks: [
+    ['#ff3300', '#ffd166'],
+    ['#ff00ff', '#00ffff'],
+    ['#ffff00', '#ff3366'],
+    ['#00ffff', '#ffffff'],
+    ['#ffffff', '#ffd166'],
+  ] as const,
 };
 
 export const HOUSE_CONFIG = {
@@ -71,3 +79,13 @@ export const WORLD_OFFSET_Y = -2;
  * after tab suspension or frame stalls.
  */
 export const MAX_FRAME_DELTA = 0.05;
+
+/**
+ * Frozen lake basin geometry constants shared by layout generation, terrain carving,
+ * village props, and the reflective ice sheet.
+ */
+export const LAKE_CENTER_X = 0;
+export const LAKE_CENTER_Z = 16.5;
+export const LAKE_RADIUS_X = 9.2;
+export const LAKE_RADIUS_Z = 4.9;
+export const LAKE_SURFACE_Y = -0.32;

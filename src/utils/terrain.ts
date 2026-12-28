@@ -1,11 +1,14 @@
+import {
+  LAKE_CENTER_X,
+  LAKE_CENTER_Z,
+  LAKE_RADIUS_X,
+  LAKE_RADIUS_Z,
+  LAKE_SURFACE_Y,
+} from '@/constants';
 import { fbm2D } from './voxelBuilder';
 import { DEFAULT_VILLAGE_LAYOUT, type VillageLayout } from './villageLayout';
 
-export const LAKE_CENTER_X = 0;
-export const LAKE_CENTER_Z = 16.5;
-export const LAKE_RADIUS_X = 9.2;
-export const LAKE_RADIUS_Z = 4.9;
-export const LAKE_SURFACE_Y = -0.32;
+export { LAKE_CENTER_X, LAKE_CENTER_Z, LAKE_RADIUS_X, LAKE_RADIUS_Z, LAKE_SURFACE_Y };
 export const TERRAIN_OUTER_RADIUS = 24.5;
 
 const VILLAGE_PLATEAU_RADIUS = 17.8;

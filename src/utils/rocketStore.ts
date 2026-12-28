@@ -28,7 +28,7 @@ class RocketStore {
   }
 
   addRocket(position: THREE.Vector3, color: string, options?: AddRocketOptions) {
-    const id = Math.random().toString(36).substr(2, 9);
+    const id = Math.random().toString(36).slice(2, 11);
     const targetHeight =
       options?.targetHeight ??
       (options?.tier === 'mega' ? 12 + Math.random() * 6 : 8 + Math.random() * 7);

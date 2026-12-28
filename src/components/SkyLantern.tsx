@@ -3,7 +3,8 @@ import { useFrame } from '@react-three/fiber';
 import { InstancedVoxels } from './InstancedVoxels';
 import * as THREE from 'three';
 import { COLORS, MAX_FRAME_DELTA } from '../constants';
-import { buildSkyLanternVoxels } from '@/utils/voxelModels';
+import { createRng } from '@/utils/voxelBuilder';
+import { buildSkyLanternVoxels, positionSeed } from '@/utils/voxelModels';
 import { getFireworksParticleMaterial } from '@/utils/threeCache';
 
 interface SkyLanternProps {
@@ -27,18 +28,20 @@ export function computeLanternScale(y: number): number {
 }
 
 const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
-  const [randomColor] = useState(
-    () => color ?? COLORS.lanternPalette[Math.floor(Math.random() * COLORS.lanternPalette.length)]
-  );
+  const [x, y, z] = position;
+  const { lanternColor, randomOffset, speed } = useMemo(() => {
+    const rng = createRng(positionSeed([x, y, z], 41));
+    const derivedColor =
+      color ?? COLORS.lanternPalette[Math.floor(rng() * COLORS.lanternPalette.length)];
+    const offset = rng() * 100;
+    const ascentSpeed = 0.5 + rng() * 0.5;
+    return { lanternColor: derivedColor, randomOffset: offset, speed: ascentSpeed };
+  }, [color, x, y, z]);
   const groupRef = useRef<THREE.Group>(null);
   // Store initial X/Z to drift around them
-  const [initialPos] = useState(() => new THREE.Vector3(...position));
+  const [initialPos] = useState(() => new THREE.Vector3(x, y, z));
 
-  // Random offsets and ascent speed memoized per lantern instance
-  const [randomOffset] = useState(() => Math.random() * 100);
-  const [speed] = useState(() => 0.5 + Math.random() * 0.5);
-
-  const { solid, emissive } = useMemo(() => buildSkyLanternVoxels(randomColor), [randomColor]);
+  const { solid, emissive } = useMemo(() => buildSkyLanternVoxels(lanternColor), [lanternColor]);
   const glowMaterial = useMemo(() => getFireworksParticleMaterial(), []);
 
   useFrame((state, delta) => {

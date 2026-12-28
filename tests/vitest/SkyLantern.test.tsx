@@ -1,4 +1,3 @@
-import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import {
@@ -10,6 +9,8 @@ import {
   computeLanternScale,
 } from '@/components/SkyLantern';
 import { MAX_FRAME_DELTA } from '@/constants';
+import { createRng } from '@/utils/voxelBuilder';
+import { positionSeed } from '@/utils/voxelModels';
 import type { Group } from 'three';
 
 describe('SkyLantern', () => {
@@ -22,12 +23,6 @@ describe('SkyLantern', () => {
   });
 
   it('moves upward and sways on frames without a per-instance pointLight', async () => {
-    // Make randomColor, randomOffset, and speed deterministic
-    vi.spyOn(Math, 'random')
-      .mockReturnValueOnce(0) // randomColor
-      .mockReturnValueOnce(0) // randomOffset
-      .mockReturnValueOnce(0); // speed (0.5)
-
     const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 12, 0]} />);
     const groupNode = renderer.scene.findByType('Group');
     const pointLights = renderer.scene.findAllByType('PointLight');
@@ -48,12 +43,6 @@ describe('SkyLantern', () => {
   });
 
   it('wraps back to bottom after exceeding max height and fades scale near respawn bounds', async () => {
-    vi.spyOn(Math, 'random')
-      .mockReturnValueOnce(0) // randomColor
-      .mockReturnValueOnce(0) // randomOffset
-      .mockReturnValueOnce(0) // speed
-      .mockReturnValue(0.5);
-
     const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 41, 0]} />);
     const groupNode = renderer.scene.findByType('Group');
     const group = groupNode.instance as unknown as Group;
@@ -85,7 +74,10 @@ describe('SkyLantern', () => {
   });
 
   it('clamps frame delta to [0, MAX_FRAME_DELTA] during ascent', async () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0); // deterministic randomColor, randomOffset, and speed = 0.5
+    const rng = createRng(positionSeed([0, 10, 0], 41));
+    rng(); // color index
+    rng(); // randomOffset
+    const expectedSpeed = 0.5 + rng() * 0.5;
 
     const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 10, 0]} />);
     const groupNode = renderer.scene.findByType('Group');
@@ -93,11 +85,11 @@ describe('SkyLantern', () => {
 
     const y0 = group.position.y;
 
-    // Huge positive delta must be clamped to MAX_FRAME_DELTA (0.05 * 0.5 = 0.025)
+    // Huge positive delta must be clamped to MAX_FRAME_DELTA
     await ReactThreeTestRenderer.act(async () => {
       await renderer.advanceFrames(1, 10);
     });
-    expect(group.position.y).toBeCloseTo(y0 + 0.5 * MAX_FRAME_DELTA, 6);
+    expect(group.position.y).toBeCloseTo(y0 + expectedSpeed * MAX_FRAME_DELTA, 6);
 
     const yAfterClampedStep = group.position.y;
 
@@ -108,5 +100,45 @@ describe('SkyLantern', () => {
     expect(group.position.y).toBeCloseTo(yAfterClampedStep, 6);
 
     await renderer.unmount();
+  });
+
+  it('derives ascent speed, drift phase, and default color deterministically per position', async () => {
+    const randomSpy = vi.spyOn(Math, 'random');
+
+    randomSpy.mockReturnValue(0.0);
+    const rendererA = await ReactThreeTestRenderer.create(<SkyLantern position={[2, 12, -3]} />);
+    await ReactThreeTestRenderer.act(async () => {
+      await rendererA.advanceFrames(1, 0.04);
+    });
+    const groupA = rendererA.scene.findByType('Group').instance as unknown as Group;
+    const stateA = {
+      x: groupA.position.x,
+      y: groupA.position.y,
+      z: groupA.position.z,
+      rx: groupA.rotation.x,
+      rz: groupA.rotation.z,
+    };
+    await rendererA.unmount();
+
+    randomSpy.mockReturnValue(0.99);
+    const rendererB = await ReactThreeTestRenderer.create(<SkyLantern position={[2, 12, -3]} />);
+    await ReactThreeTestRenderer.act(async () => {
+      await rendererB.advanceFrames(1, 0.04);
+    });
+    const groupB = rendererB.scene.findByType('Group').instance as unknown as Group;
+    expect(groupB.position.x).toBeCloseTo(stateA.x, 6);
+    expect(groupB.position.y).toBeCloseTo(stateA.y, 6);
+    expect(groupB.position.z).toBeCloseTo(stateA.z, 6);
+    expect(groupB.rotation.x).toBeCloseTo(stateA.rx, 6);
+    expect(groupB.rotation.z).toBeCloseTo(stateA.rz, 6);
+    await rendererB.unmount();
+
+    const rendererC = await ReactThreeTestRenderer.create(<SkyLantern position={[8, 12, 4]} />);
+    await ReactThreeTestRenderer.act(async () => {
+      await rendererC.advanceFrames(1, 0.04);
+    });
+    const groupC = rendererC.scene.findByType('Group').instance as unknown as Group;
+    expect(groupC.position.y).not.toBeCloseTo(stateA.y, 6);
+    await rendererC.unmount();
   });
 });

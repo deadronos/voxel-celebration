@@ -1,12 +1,10 @@
 import { type FC } from 'react';
 import * as THREE from 'three';
-import { WORLD_OFFSET_Y } from '@/constants';
+import { COLORS, WORLD_OFFSET_Y } from '@/constants';
 
 interface SceneInteractionProps {
   onShoot: (pos: THREE.Vector3, color: string) => void;
 }
-
-const FESTIVE_COLORS = ['#ff0044', '#00ff88', '#0088ff', '#ffcc00', '#ff00ff', '#ffffff'];
 
 const SceneInteraction: FC<SceneInteractionProps> = ({ onShoot }) => {
   return (
@@ -17,7 +15,8 @@ const SceneInteraction: FC<SceneInteractionProps> = ({ onShoot }) => {
         event.stopPropagation();
 
         // Pick a random festive color
-        const color = FESTIVE_COLORS[Math.floor(Math.random() * FESTIVE_COLORS.length)];
+        const color =
+          COLORS.fireworksFestive[Math.floor(Math.random() * COLORS.fireworksFestive.length)];
         onShoot(event.point.clone(), color);
       }}
     >
