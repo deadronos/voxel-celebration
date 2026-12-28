@@ -114,4 +114,51 @@ describe('LaunchPad', () => {
 
     await renderer.unmount();
   });
+
+  it('stops pointerUp propagation and ref-counts document.body cursor across multiple hovered pads', async () => {
+    document.body.style.cursor = '';
+    const onShootMega = vi.fn();
+
+    let r1!: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
+    let r2!: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
+    await ReactThreeTestRenderer.act(async () => {
+      r1 = await ReactThreeTestRenderer.create(
+        <LaunchPad position={[0, 0, 0]} onShootMega={onShootMega} />
+      );
+      r2 = await ReactThreeTestRenderer.create(
+        <LaunchPad position={[5, 0, 0]} onShootMega={onShootMega} />
+      );
+    });
+
+    const g1 = r1.scene.find((n: SceneNode) => typeof n.props.onPointerOver === 'function');
+    const g2 = r2.scene.find((n: SceneNode) => typeof n.props.onPointerOver === 'function');
+
+    const stopPointerUp = vi.fn();
+    (g1.props.onPointerUp as (e: { stopPropagation: () => void }) => void)({
+      stopPropagation: stopPointerUp,
+    });
+    expect(stopPointerUp).toHaveBeenCalledTimes(1);
+
+    await ReactThreeTestRenderer.act(async () => {
+      (g1.props.onPointerOver as () => void)();
+    });
+    expect(document.body.style.cursor).toBe('pointer');
+
+    await ReactThreeTestRenderer.act(async () => {
+      (g2.props.onPointerOver as () => void)();
+    });
+    expect(document.body.style.cursor).toBe('pointer');
+
+    // Unmounting/unhovering only one keeps cursor as pointer
+    await ReactThreeTestRenderer.act(async () => {
+      (g1.props.onPointerOut as () => void)();
+    });
+    expect(document.body.style.cursor).toBe('pointer');
+
+    // Unmounting the second hovered pad resets cursor cleanly
+    await r2.unmount();
+    expect(document.body.style.cursor).toBe('');
+
+    await r1.unmount();
+  });
 });

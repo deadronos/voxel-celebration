@@ -14,6 +14,7 @@ type SceneWorldProps = {
   onShootRocket: (startPos: Vector3, color: string, options?: AddRocketOptions) => void;
   seed?: number;
   paused?: boolean;
+  reducedMotion?: boolean;
   onWorldReady?: () => void;
 };
 
@@ -21,6 +22,7 @@ function SceneWorldComponent({
   onShootRocket,
   seed,
   paused = false,
+  reducedMotion = false,
   onWorldReady,
 }: SceneWorldProps) {
   const layout = useMemo(() => {
@@ -87,6 +89,7 @@ function SceneWorldComponent({
           height={house.height}
           depth={house.depth}
           paused={paused}
+          reducedMotion={reducedMotion}
         />
       ))}
 

@@ -659,4 +659,67 @@ describe('SceneCanvas', () => {
     });
     expect(rocketStore.getRockets()).toHaveLength(0);
   });
+
+  it('wraps canvas in role="img", reveals on world ready, and keeps context-lost alert outside role="img"', async () => {
+    vi.useFakeTimers();
+    const callbacks: Array<() => void> = [];
+    setIdleCallbackCapture(callbacks);
+
+    const { container, getByRole, queryByRole } = render(<SceneCanvas />);
+    const canvasWrapper = getByRole('img', {
+      name: /Interactive 3D voxel New Year winter village/i,
+    });
+    expect(canvasWrapper.className).toContain('opacity-0');
+    expect(canvasWrapper.querySelector('canvas')).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    vi.useRealTimers();
+    await act(async () => {
+      callbacks.slice(1).forEach((cb) => cb());
+      await flushMicrotasks();
+    });
+
+    await waitFor(() => {
+      expect(getByRole('button', { name: 'WorldReady' })).toBeTruthy();
+    });
+    await act(async () => {
+      getByRole('button', { name: 'WorldReady' }).click();
+    });
+    expect(canvasWrapper.className).toContain('opacity-100');
+
+    const canvas = container.querySelector('canvas')!;
+    fireEvent(canvas, new Event('webglcontextlost', { cancelable: true, bubbles: true }));
+    await waitFor(() => {
+      const alert = queryByRole('alert');
+      expect(alert).toBeTruthy();
+      expect(canvasWrapper.contains(alert)).toBe(false);
+    });
+  });
+
+  it('launches a single rocket on launchSignal and a staggered finale volley on finaleSignal', async () => {
+    vi.useFakeTimers();
+    const callbacks: Array<() => void> = [];
+    setIdleCallbackCapture(callbacks);
+
+    const { rerender } = render(<SceneCanvas launchSignal={0} finaleSignal={0} />);
+    expect(rocketStore.getRockets()).toHaveLength(0);
+
+    // launchSignal increment shoots 1 rocket
+    rerender(<SceneCanvas launchSignal={1} finaleSignal={0} />);
+    expect(rocketStore.getRockets()).toHaveLength(1);
+
+    rocketStore.clear();
+
+    // finaleSignal increment schedules 5 fan + 3 mega = 8 rockets over ~1.2s
+    rerender(<SceneCanvas launchSignal={1} finaleSignal={1} />);
+    expect(rocketStore.getRockets().length).toBeGreaterThanOrEqual(1);
+
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(rocketStore.getRockets()).toHaveLength(8);
+    expect(rocketStore.getRockets().filter((r) => r.tier === 'mega')).toHaveLength(3);
+  });
 });

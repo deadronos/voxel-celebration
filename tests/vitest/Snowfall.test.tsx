@@ -48,4 +48,25 @@ describe('Snowfall', () => {
     expect(material.uniforms.uPixelRatio.value).toBe(1);
     await renderer.unmount();
   });
+
+  it('exposes uMotionScale uniform set to 1.0 normally and 0.35 when reducedMotion is true', async () => {
+    const renderer = await ReactThreeTestRenderer.create(<Snowfall />);
+    const points = renderer.scene.findByType('Points').instance as unknown as Points;
+    const material = points.material as unknown as ShaderMaterial & {
+      uniforms: { uMotionScale: { value: number } };
+      vertexShader: string;
+    };
+
+    expect(material.vertexShader).toContain('uniform float uMotionScale;');
+    expect(material.uniforms.uMotionScale.value).toBeCloseTo(1.0, 5);
+    await renderer.unmount();
+
+    const reducedRenderer = await ReactThreeTestRenderer.create(<Snowfall reducedMotion />);
+    const reducedPoints = reducedRenderer.scene.findByType('Points').instance as unknown as Points;
+    const reducedMaterial = reducedPoints.material as unknown as ShaderMaterial & {
+      uniforms: { uMotionScale: { value: number } };
+    };
+    expect(reducedMaterial.uniforms.uMotionScale.value).toBeCloseTo(0.35, 5);
+    await reducedRenderer.unmount();
+  });
 });

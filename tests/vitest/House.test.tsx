@@ -256,4 +256,35 @@ describe('House', () => {
     unmount();
     expect(mockClonedMaterial.dispose).toHaveBeenCalled();
   });
+
+  it('scales chimney launch delay by 2.5x and dampens hearth flicker amplitude when reducedMotion is true', () => {
+    const onShootRocket = vi.fn();
+    vi.spyOn(Math, 'random').mockReturnValue(0.0);
+
+    const { rerender } = render(
+      <House position={[0, 0, 0]} onShootRocket={onShootRocket} reducedMotion />
+    );
+
+    // Base min delay is 5000ms -> 2.5x is 12500ms
+    vi.advanceTimersByTime(5100);
+    expect(onShootRocket).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(7300);
+    expect(onShootRocket).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+    expect(onShootRocket).toHaveBeenCalledTimes(1);
+
+    // Compare flicker deviation from baseline (0.92)
+    mockClonedMaterial.color.setRGB.mockClear();
+    const reducedFrameCb = useFrameCallbacks[useFrameCallbacks.length - 1];
+    reducedFrameCb({ clock: { getElapsedTime: () => 1.5 } });
+    const reducedR = mockClonedMaterial.color.setRGB.mock.calls[0][0] as number;
+
+    rerender(<House position={[0, 0, 0]} onShootRocket={onShootRocket} reducedMotion={false} />);
+    mockClonedMaterial.color.setRGB.mockClear();
+    const normalFrameCb = useFrameCallbacks[useFrameCallbacks.length - 1];
+    normalFrameCb({ clock: { getElapsedTime: () => 1.5 } });
+    const normalR = mockClonedMaterial.color.setRGB.mock.calls[0][0] as number;
+
+    expect(Math.abs(reducedR - 0.92)).toBeCloseTo(Math.abs(normalR - 0.92) * 0.35, 5);
+  });
 });

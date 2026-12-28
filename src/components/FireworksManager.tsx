@@ -13,6 +13,7 @@ import {
   pickShellShape,
   spawnExplosionParticles,
   spawnTrailParticle,
+  type ExplosionShape,
   type ParticleRingState,
 } from '@/utils/fireworks';
 import {
@@ -78,7 +79,28 @@ const RocketMaterial = getVoxelMaterial({
   emissiveIntensity: 2,
 });
 
-export const FireworksManager: FC = () => {
+const REDUCED_MOTION_FLASH_SCALE = 0.35;
+
+export interface FireworksManagerProps {
+  reducedMotion?: boolean;
+  onDetonate?: (worldX: number, isMega: boolean, shape: ExplosionShape) => void;
+}
+
+export const FireworksManager: FC<FireworksManagerProps> = ({
+  reducedMotion = false,
+  onDetonate,
+}) => {
+  const reducedMotionRef = useRef(reducedMotion);
+  const onDetonateRef = useRef(onDetonate);
+
+  useEffect(() => {
+    reducedMotionRef.current = reducedMotion;
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    onDetonateRef.current = onDetonate;
+  }, [onDetonate]);
+
   const particleMaterial = useMemo(() => getFireworksParticleMaterial(), []);
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const rocketMeshRef = useRef<THREE.InstancedMesh>(null);
@@ -165,7 +187,10 @@ export const FireworksManager: FC = () => {
     slot.b = tempColor.b;
     slot.startTime = time;
     slot.duration = isMega ? MEGA_FLASH_DURATION : STANDARD_FLASH_DURATION;
-    slot.peakIntensity = isMega ? MEGA_FLASH_PEAK : STANDARD_FLASH_PEAK;
+    const basePeak = isMega ? MEGA_FLASH_PEAK : STANDARD_FLASH_PEAK;
+    slot.peakIntensity = reducedMotionRef.current
+      ? basePeak * REDUCED_MOTION_FLASH_SCALE
+      : basePeak;
     hasActiveFlashesRef.current = true;
   };
 
@@ -268,6 +293,7 @@ export const FireworksManager: FC = () => {
           );
           hasLiveParticlesRef.current = true;
           triggerFlash(tempExplosionPos, rocket.color, isMega, simTimeRef.current);
+          onDetonateRef.current?.(tempExplosionPos.x, isMega, shape);
           flightStatesRef.current.delete(rocket.id);
           rocketStore.removeRocket(rocket.id);
         }

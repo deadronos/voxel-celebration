@@ -530,6 +530,41 @@ describe('FireworksManager', () => {
     clockSpy.mockRestore();
     await renderer.unmount();
   });
+
+  it('scales flash peakIntensity for reducedMotion and invokes onDetonate on explosion', async () => {
+    const simTime = 1;
+    const clockSpy = vi.spyOn(Clock.prototype, 'getElapsedTime').mockImplementation(() => simTime);
+    stepRocketPositionMock.mockReturnValue({ newY: 12, exploded: true });
+    const onDetonate = vi.fn();
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(
+        <FireworksManager reducedMotion onDetonate={onDetonate} />
+      );
+    });
+
+    const lights = renderer.scene.findAllByType('PointLight').map((n: any) => n.instance);
+
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(4, 0, 0), '#00ffff', {
+        tier: 'mega',
+        shape: 'willow',
+        driftX: 0,
+        driftZ: 0,
+      });
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.016);
+    });
+
+    expect(lights[0].intensity).toBeCloseTo(36 * 0.35, 2);
+    expect(onDetonate).toHaveBeenCalledTimes(1);
+    expect(onDetonate).toHaveBeenCalledWith(4, true, 'willow');
+
+    clockSpy.mockRestore();
+    await renderer.unmount();
+  });
 });
 
 const isInstancedMesh = (value: unknown): value is InstancedMesh =>

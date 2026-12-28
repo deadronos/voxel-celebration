@@ -89,3 +89,9 @@ export const LAKE_CENTER_Z = 16.5;
 export const LAKE_RADIUS_X = 9.2;
 export const LAKE_RADIUS_Z = 4.9;
 export const LAKE_SURFACE_Y = -0.32;
+
+/**
+ * Default camera framing shared by SceneCanvas and camera reset controls.
+ */
+export const DEFAULT_CAMERA_POSITION: readonly [number, number, number] = [19, 12.5, 25];
+export const DEFAULT_CAMERA_TARGET: readonly [number, number, number] = [0, 0, 0];

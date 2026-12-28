@@ -1,10 +1,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState, lazy } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
 
 import { DynamicResScaler } from './components/DynamicResScaler';
-import { WORLD_OFFSET_Y } from './constants';
+import { COLORS, DEFAULT_CAMERA_POSITION, WORLD_OFFSET_Y } from './constants';
+import { pickShellShape, type ExplosionShape } from './utils/fireworks';
 import { rocketStore, type AddRocketOptions } from './utils/rocketStore';
+import { soundEngine } from './utils/soundEngine';
 
 const SceneWorld = lazy(() => import('./SceneWorld'));
 const SceneAtmosphere = lazy(() => import('./SceneAtmosphere'));
@@ -127,6 +129,14 @@ type SceneProps = {
   enableFireworks: boolean;
   enablePostProcessing: boolean;
   contextLost: boolean;
+  seed?: number;
+  autoRotate: boolean;
+  reducedMotion: boolean;
+  cameraResetSignal: number;
+  finaleSignal: number;
+  launchSignal: number;
+  onWorldReady: () => void;
+  onFirstInteract?: () => void;
 };
 
 function Scene({
@@ -136,11 +146,26 @@ function Scene({
   enableFireworks,
   enablePostProcessing,
   contextLost,
+  seed,
+  autoRotate,
+  reducedMotion,
+  cameraResetSignal,
+  finaleSignal,
+  launchSignal,
+  onWorldReady,
+  onFirstInteract,
 }: SceneProps) {
   const enableShadows = enableWorld && !contextLost;
   const contextLostRef = useRef(contextLost);
   const salvoTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+  const onWorldReadyRef = useRef(onWorldReady);
+  const lastHandledLaunchRef = useRef(launchSignal);
+  const lastHandledFinaleRef = useRef(finaleSignal);
   const [shadowBakeVersion, setShadowBakeVersion] = useState(0);
+
+  useEffect(() => {
+    onWorldReadyRef.current = onWorldReady;
+  }, [onWorldReady]);
 
   const clearSalvoTimers = useCallback(() => {
     salvoTimersRef.current.forEach((timerId) => clearTimeout(timerId));
@@ -163,6 +188,11 @@ function Scene({
 
   const handleWorldReady = useCallback(() => {
     setShadowBakeVersion((v) => v + 1);
+    onWorldReadyRef.current();
+  }, []);
+
+  const handleDetonate = useCallback((worldX: number, isMega: boolean, shape: ExplosionShape) => {
+    soundEngine.playBurst(worldX, isMega, shape);
   }, []);
 
   const handleShootRocket = useCallback(
@@ -175,6 +205,7 @@ function Scene({
         const heroShape = options.shape ?? 'double-ring';
 
         // t = 0ms: center mega hero shell
+        soundEngine.playLaunch(origin.x, true);
         rocketStore.addRocket(origin, color, {
           ...options,
           tier: 'mega',
@@ -198,6 +229,7 @@ function Scene({
 
         // t = 140ms: left companion mega shell
         scheduleCompanion(140, () => {
+          soundEngine.playLaunch(origin.x, true);
           rocketStore.addRocket(origin.clone(), secondaryColor, {
             tier: 'mega',
             shape: Math.random() > 0.5 ? 'strobe' : 'peony',
@@ -210,6 +242,7 @@ function Scene({
 
         // t = 280ms: right companion mega shell
         scheduleCompanion(280, () => {
+          soundEngine.playLaunch(origin.x, true);
           rocketStore.addRocket(origin.clone(), '#ffd166', {
             tier: 'mega',
             shape: Math.random() > 0.5 ? 'willow' : 'strobe',
@@ -223,10 +256,87 @@ function Scene({
         return;
       }
 
+      soundEngine.playLaunch(pos.x, false);
       rocketStore.addRocket(pos, color, options);
     },
     []
   );
+
+  // Keyboard / HUD single rocket launch trigger
+  useEffect(() => {
+    if (launchSignal <= lastHandledLaunchRef.current) {
+      return;
+    }
+    lastHandledLaunchRef.current = launchSignal;
+
+    const x = (Math.random() - 0.5) * 20;
+    const z = (Math.random() - 0.5) * 12;
+    const color =
+      COLORS.fireworksFestive[Math.floor(Math.random() * COLORS.fireworksFestive.length)];
+    handleShootRocket(new Vector3(x, WORLD_OFFSET_Y, z), color);
+  }, [handleShootRocket, launchSignal]);
+
+  // Grand finale staggered volley fanning across [-10, 10] culminating in 2-3 center mega shells
+  useEffect(() => {
+    if (finaleSignal <= lastHandledFinaleRef.current) {
+      return;
+    }
+    lastHandledFinaleRef.current = finaleSignal;
+
+    if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) {
+      return;
+    }
+
+    const fanShells = 5;
+    const megaShells = 3;
+
+    const scheduleShell = (delayMs: number, spawn: () => void) => {
+      if (delayMs === 0) {
+        spawn();
+        return;
+      }
+      const timerId = setTimeout(() => {
+        salvoTimersRef.current.delete(timerId);
+        if (contextLostRef.current || (typeof document !== 'undefined' && document.hidden)) {
+          return;
+        }
+        spawn();
+      }, delayMs);
+      salvoTimersRef.current.add(timerId);
+    };
+
+    for (let i = 0; i < fanShells; i++) {
+      const t = fanShells > 1 ? i / (fanShells - 1) : 0.5;
+      const x = -10 + t * 20;
+      const z = (Math.random() - 0.5) * 6;
+      const color = COLORS.fireworksFestive[i % COLORS.fireworksFestive.length];
+      const delayMs = i * 140;
+      scheduleShell(delayMs, () => {
+        handleShootRocket(new Vector3(x, WORLD_OFFSET_Y, z), color, {
+          shape: pickShellShape(Math.random),
+          targetHeight: 10.5 + Math.random() * 3.5,
+        });
+      });
+    }
+
+    for (let i = 0; i < megaShells; i++) {
+      const [color, secondaryColor] = COLORS.megaFireworks[i % COLORS.megaFireworks.length];
+      const x = (i - 1) * 3.2;
+      const z = (i - 1) * 0.5;
+      const delayMs = 760 + i * 200;
+      scheduleShell(delayMs, () => {
+        soundEngine.playLaunch(x, true);
+        rocketStore.addRocket(new Vector3(x, WORLD_OFFSET_Y, z), color, {
+          tier: 'mega',
+          shape: pickShellShape(Math.random, 'mega'),
+          secondaryColor,
+          driftX: (i - 1) * 1.1,
+          driftZ: 0,
+          targetHeight: 13.5 + Math.random() * 2.5,
+        });
+      });
+    }
+  }, [finaleSignal, handleShootRocket]);
 
   return (
     <>
@@ -268,10 +378,12 @@ function Scene({
 
       {enableWorld && (
         <Suspense fallback={null}>
-          <SceneInteraction onShoot={handleShootRocket} />
+          <SceneInteraction onShoot={handleShootRocket} onFirstInteract={onFirstInteract} />
           <SceneWorld
             onShootRocket={handleShootRocket}
+            seed={seed}
             paused={contextLost}
+            reducedMotion={reducedMotion}
             onWorldReady={handleWorldReady}
           />
         </Suspense>
@@ -279,7 +391,7 @@ function Scene({
 
       {!contextLost && enableAtmosphere && (
         <Suspense fallback={null}>
-          <SceneAtmosphere />
+          <SceneAtmosphere reducedMotion={reducedMotion} />
         </Suspense>
       )}
 
@@ -291,13 +403,17 @@ function Scene({
 
       {!contextLost && enableFireworks && (
         <Suspense fallback={null}>
-          <FireworksManager />
+          <FireworksManager reducedMotion={reducedMotion} onDetonate={handleDetonate} />
         </Suspense>
       )}
 
       {enableWorld && (
         <Suspense fallback={null}>
-          <SceneControls />
+          <SceneControls
+            autoRotate={autoRotate}
+            resetSignal={cameraResetSignal}
+            onInteract={onFirstInteract}
+          />
         </Suspense>
       )}
 
@@ -310,13 +426,44 @@ function Scene({
   );
 }
 
-export default function SceneCanvas() {
+export interface SceneCanvasProps {
+  seed?: number;
+  autoRotate?: boolean;
+  reducedMotion?: boolean;
+  cameraResetSignal?: number;
+  finaleSignal?: number;
+  launchSignal?: number;
+  onWorldReady?: () => void;
+  onFirstInteract?: () => void;
+}
+
+export default function SceneCanvas({
+  seed,
+  autoRotate = true,
+  reducedMotion = false,
+  cameraResetSignal = 0,
+  finaleSignal = 0,
+  launchSignal = 0,
+  onWorldReady,
+  onFirstInteract,
+}: SceneCanvasProps) {
   const [enableWorld, setEnableWorld] = useState(false);
   const [enableAtmosphere, setEnableAtmosphere] = useState(false);
   const [enableLanterns, setEnableLanterns] = useState(false);
   const [enableFireworks, setEnableFireworks] = useState(false);
   const [enablePostProcessing, setEnablePostProcessing] = useState(false);
   const [contextLost, setContextLost] = useState(false);
+  const [isWorldReady, setIsWorldReady] = useState(false);
+
+  const onWorldReadyPropRef = useRef(onWorldReady);
+  useEffect(() => {
+    onWorldReadyPropRef.current = onWorldReady;
+  }, [onWorldReady]);
+
+  const handleWorldReady = useCallback(() => {
+    setIsWorldReady(true);
+    onWorldReadyPropRef.current?.();
+  }, []);
 
   useEffect(() => {
     const cleanup = [
@@ -347,32 +494,54 @@ export default function SceneCanvas() {
     return cancelPrefetch;
   }, []);
 
+  const revealClass = reducedMotion
+    ? 'transition-none'
+    : 'transition-opacity duration-500 ease-out';
+
   return (
     <div className="w-full h-full relative">
-      <Canvas
-        // three >=0.185 deprecated PCFSoftShadowMap (it now falls back to hard
-        // PCF shadows); VSM keeps the soft shadow look this scene was built with.
-        shadows="variance"
-        dpr={1}
-        camera={{ position: [19, 12.5, 25], fov: 42 }}
-        gl={{
-          powerPreference: 'high-performance',
-          antialias: true,
-        }}
+      <div
+        role="img"
+        aria-label="Interactive 3D voxel New Year winter village with fireworks, sky lanterns, and frozen lake"
+        className={`w-full h-full ${revealClass} ${isWorldReady ? 'opacity-100' : 'opacity-0'}`}
       >
-        <WebGLContextListener onChange={setContextLost} />
-        <Scene
-          enableWorld={enableWorld}
-          enableAtmosphere={enableAtmosphere}
-          enableLanterns={enableLanterns}
-          enableFireworks={enableFireworks}
-          enablePostProcessing={enablePostProcessing}
-          contextLost={contextLost}
-        />
-      </Canvas>
+        <Canvas
+          // three >=0.185 deprecated PCFSoftShadowMap (it now falls back to hard
+          // PCF shadows); VSM keeps the soft shadow look this scene was built with.
+          shadows="variance"
+          dpr={1}
+          camera={{ position: [...DEFAULT_CAMERA_POSITION], fov: 42 }}
+          gl={{
+            powerPreference: 'high-performance',
+            antialias: true,
+          }}
+        >
+          <WebGLContextListener onChange={setContextLost} />
+          <Scene
+            enableWorld={enableWorld}
+            enableAtmosphere={enableAtmosphere}
+            enableLanterns={enableLanterns}
+            enableFireworks={enableFireworks}
+            enablePostProcessing={enablePostProcessing}
+            contextLost={contextLost}
+            seed={seed}
+            autoRotate={autoRotate}
+            reducedMotion={reducedMotion}
+            cameraResetSignal={cameraResetSignal}
+            finaleSignal={finaleSignal}
+            launchSignal={launchSignal}
+            onWorldReady={handleWorldReady}
+            onFirstInteract={onFirstInteract}
+          />
+        </Canvas>
+      </div>
 
       {contextLost && (
-        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-[#050510]/85 text-blue-100 text-sm tracking-[0.25em] uppercase px-6 text-center">
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-[#050510]/85 text-blue-100 text-sm tracking-[0.25em] uppercase px-6 text-center"
+        >
           <p>WebGL context lost. Please reload the page.</p>
           <button
             type="button"

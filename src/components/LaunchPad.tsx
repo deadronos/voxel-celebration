@@ -1,4 +1,4 @@
-import { useMemo, type FC, useState } from 'react';
+import { useEffect, useMemo, type FC, useState } from 'react';
 import * as THREE from 'three';
 import { VoxelModel } from './VoxelModel';
 import { InstancedVoxels } from './InstancedVoxels';
@@ -8,6 +8,8 @@ import { buildLaunchPadVoxels } from '@/utils/voxelModels';
 import { pickShellShape } from '@/utils/fireworks';
 import type { AddRocketOptions } from '@/utils/rocketStore';
 
+let activeHoverCount = 0;
+
 interface LaunchPadProps {
   position: readonly [number, number, number];
   onShootMega: (pos: THREE.Vector3, color: string, options?: AddRocketOptions) => void;
@@ -16,6 +18,22 @@ interface LaunchPadProps {
 export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
   const [hovered, setHovered] = useState(false);
   const [x, y, z] = position;
+
+  useEffect(() => {
+    if (!hovered || typeof document === 'undefined') {
+      return;
+    }
+
+    activeHoverCount += 1;
+    document.body.style.cursor = 'pointer';
+
+    return () => {
+      activeHoverCount = Math.max(0, activeHoverCount - 1);
+      if (activeHoverCount === 0) {
+        document.body.style.cursor = '';
+      }
+    };
+  }, [hovered]);
 
   const { solid, emissive } = useMemo(() => buildLaunchPadVoxels(false), []);
 
@@ -47,6 +65,9 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
         instances={solid}
         onPointerOver={() => setHovered(true)}
         onPointerOut={() => setHovered(false)}
+        onPointerUp={(e) => {
+          e.stopPropagation();
+        }}
         onClick={(e) => {
           e.stopPropagation();
           const [color, secondaryColor] =
