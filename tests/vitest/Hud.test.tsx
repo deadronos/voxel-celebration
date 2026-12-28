@@ -160,4 +160,57 @@ describe('Hud', () => {
     expect(onCommitGreeting).toHaveBeenCalledTimes(1);
     expect(onCloseShare).toHaveBeenCalledTimes(1);
   });
+
+  it('sanitizes draftGreeting when copying share link and hides Reset Greeting for whitespace-only drafts', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const { getByRole, queryByRole, rerender } = render(
+      <Hud
+        {...makeProps({
+          shareOpen: true,
+          greeting: 'Happy New Year',
+          draftGreeting: '   ',
+        })}
+      />
+    );
+    expect(queryByRole('button', { name: /Reset Greeting/i })).toBeNull();
+
+    rerender(
+      <Hud
+        {...makeProps({
+          shareOpen: true,
+          greeting: 'Happy New Year',
+          draftGreeting: '<b>Happy\n2027</b>',
+        })}
+      />
+    );
+
+    await act(async () => {
+      fireEvent.click(getByRole('button', { name: /Copy Share Link/i }));
+      await Promise.resolve();
+    });
+
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('greeting=bHappy2027%2Fb'));
+    expect(writeText).not.toHaveBeenCalledWith(expect.stringContaining('%3Cb%3E'));
+  });
+
+  it('positions hint pill above toolbar on narrow screens and restores focus on Escape close', () => {
+    const { getByText, getByRole, rerender } = render(<Hud {...makeProps({ shareOpen: true })} />);
+
+    const pill = getByText(/Click to launch/i).parentElement!;
+    expect(pill.className).toContain('bottom-20');
+    expect(pill.className).toContain('sm:bottom-5');
+
+    const shareTrigger = getByRole('button', { name: 'Share and greeting' });
+    const focusSpy = vi.spyOn(shareTrigger, 'focus');
+
+    // Escape key marks focus restoration, then shareOpen closing triggers focus()
+    fireEvent.keyDown(document, { key: 'Escape' });
+    rerender(<Hud {...makeProps({ shareOpen: false })} />);
+    expect(focusSpy).toHaveBeenCalledTimes(1);
+  });
 });

@@ -154,4 +154,35 @@ describe('App', () => {
     const input = getByRole('textbox', { name: /Greeting/i }) as HTMLInputElement;
     expect(input).toBeTruthy();
   });
+
+  it('live-previews sanitized greeting in h1 while preserving raw draft spacing in input', () => {
+    const { getByRole, container } = render(<App />);
+    fireEvent.click(getByRole('button', { name: /Share and greeting/i }));
+    const input = getByRole('textbox', { name: /Greeting/i }) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: 'Happy   <2027>  ' } });
+    // Raw spaces preserved inside the editable input
+    expect(input.value).toBe('Happy   <2027>  ');
+    // Live h1 preview shows the sanitized string
+    expect(container.querySelector('h1')?.textContent).toBe('Happy 2027');
+
+    // Blur normalizes the input and updates the URL
+    fireEvent.blur(input);
+    expect(input.value).toBe('Happy 2027');
+    expect(window.location.search).toContain('greeting=Happy+2027');
+  });
+
+  it('replaces live-region child node on consecutive identical announcements', () => {
+    const { getAllByRole } = render(<App />);
+    const liveRegion = getAllByRole('status')[0];
+
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    const firstNode = liveRegion.firstChild;
+    expect(firstNode?.textContent).toBe('Launched firework');
+
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    const secondNode = liveRegion.firstChild;
+    expect(secondNode?.textContent).toBe('Launched firework');
+    expect(secondNode).not.toBe(firstNode);
+  });
 });

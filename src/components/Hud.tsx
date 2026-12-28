@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { buildShareUrl } from '@/utils/urlParams';
+import { buildShareUrl, sanitizeGreeting } from '@/utils/urlParams';
 
 export interface HudProps {
   seed: number;
@@ -156,7 +156,7 @@ export const Hud: FC<HudProps> = ({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !event.ctrlKey && !event.metaKey && !event.altKey) {
         restoreFocusOnCloseRef.current = true;
       }
     };
@@ -186,9 +186,10 @@ export const Hud: FC<HudProps> = ({
   const handleCopyShareLink = useCallback(async () => {
     onCommitGreeting();
 
+    const sanitizedDraft = sanitizeGreeting(draftGreeting);
     const baseHref = typeof window !== 'undefined' ? window.location.href : 'https://localhost/';
     const urlToCopy = buildShareUrl(baseHref, {
-      greeting: draftGreeting.trim() || defaultGreeting,
+      greeting: sanitizedDraft,
       seed,
       defaultGreeting,
     });
@@ -231,8 +232,9 @@ export const Hud: FC<HudProps> = ({
     onCloseShare();
   }, [onCloseShare, onCommitGreeting]);
 
+  const sanitizedDraftGreeting = sanitizeGreeting(draftGreeting);
   const isGreetingCustomized =
-    greeting !== defaultGreeting || draftGreeting.trim() !== defaultGreeting;
+    greeting !== defaultGreeting || sanitizedDraftGreeting !== defaultGreeting;
   const fadeClass = reducedMotion ? 'transition-none' : 'transition-opacity duration-500';
 
   return (
@@ -243,7 +245,7 @@ export const Hud: FC<HudProps> = ({
         onPointerDown={stopBubble}
         onPointerUp={stopBubble}
         onWheel={stopBubble}
-        className={`absolute bottom-5 left-1/2 -translate-x-1/2 flex items-center gap-2.5 px-3.5 py-1.5 rounded-full bg-[#0a0f24]/70 backdrop-blur-md border border-indigo-200/15 shadow-[0_8px_32px_rgba(0,0,0,0.45)] text-indigo-100/90 text-[11px] tracking-wider whitespace-nowrap ${fadeClass} ${
+        className={`absolute bottom-20 sm:bottom-5 left-1/2 -translate-x-1/2 max-w-[calc(100vw-2rem)] flex items-center gap-2 sm:gap-2.5 px-3 sm:px-3.5 py-1.5 rounded-full bg-[#0a0f24]/70 backdrop-blur-md border border-indigo-200/15 shadow-[0_8px_32px_rgba(0,0,0,0.45)] text-indigo-100/90 text-[10px] sm:text-[11px] tracking-wider whitespace-nowrap ${fadeClass} ${
           showHint ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       >

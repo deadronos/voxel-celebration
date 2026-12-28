@@ -3,41 +3,19 @@ import { Hud } from './components/Hud';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
 import { soundEngine } from './utils/soundEngine';
-import { generateRandomSeed, getSeedFromSearch, updateUrlParams } from './utils/urlParams';
+import {
+  DEFAULT_GREETING,
+  MAX_GREETING_LENGTH,
+  generateRandomSeed,
+  getGreetingFromSearch,
+  getSeedFromSearch,
+  sanitizeGreeting,
+  updateUrlParams,
+} from './utils/urlParams';
 
 const SceneCanvas = lazy(() => import('./SceneCanvas'));
 
-export const DEFAULT_GREETING = 'Happy New Year';
-export const MAX_GREETING_LENGTH = 80;
-
-export function sanitizeGreeting(rawGreeting: string | null): string {
-  if (typeof rawGreeting !== 'string') {
-    return DEFAULT_GREETING;
-  }
-
-  const trimmedGreeting = rawGreeting.trim();
-
-  if (!trimmedGreeting) {
-    return DEFAULT_GREETING;
-  }
-
-  const normalizedGreeting = trimmedGreeting
-    .replace(/^['"]+|['"]+$/g, '')
-    .replace(/[\u0000-\u001F\u007F]/g, '')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '')
-    .replace(/[<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_GREETING_LENGTH)
-    .trim();
-
-  return normalizedGreeting || DEFAULT_GREETING;
-}
-
-export function getGreetingFromSearch(search: string): string {
-  const searchParams = new URLSearchParams(search);
-  return sanitizeGreeting(searchParams.get('greeting'));
-}
+export { DEFAULT_GREETING, MAX_GREETING_LENGTH, getGreetingFromSearch, sanitizeGreeting };
 
 function getInitialSeed(): number {
   if (typeof window === 'undefined') {
@@ -71,12 +49,20 @@ function App() {
   const [shareOpen, setShareOpen] = useState<boolean>(false);
   const [hudExpanded, setHudExpanded] = useState<boolean>(getInitialHudExpanded);
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
-  const [announcement, setAnnouncement] = useState<string>('');
+  const [announcement, setAnnouncement] = useState<{ message: string; id: number }>({
+    message: '',
+    id: 0,
+  });
   const [launchSignal, setLaunchSignal] = useState<number>(0);
   const [finaleSignal, setFinaleSignal] = useState<number>(0);
   const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
 
   const autoRotate = autoRotateOverride ?? !prefersReducedMotion;
+  const displayedGreeting = shareOpen ? sanitizeGreeting(draftGreeting) : greeting;
+
+  const announce = useCallback((message: string) => {
+    setAnnouncement((prev) => ({ message, id: prev.id + 1 }));
+  }, []);
 
   useEffect(() => {
     soundEngine.setMuted(muted);
@@ -95,45 +81,45 @@ function App() {
   const handleLaunch = useCallback(() => {
     setLaunchSignal((s) => s + 1);
     setHasInteracted(true);
-    setAnnouncement('Launched firework');
-  }, []);
+    announce('Launched firework');
+  }, [announce]);
 
   const handleFinale = useCallback(() => {
     setFinaleSignal((s) => s + 1);
     setHasInteracted(true);
-    setAnnouncement('Launching grand finale');
-  }, []);
+    announce('Launching grand finale');
+  }, [announce]);
 
   const handleResetCamera = useCallback(() => {
     setCameraResetSignal((s) => s + 1);
-    setAnnouncement('Camera reset to default view');
-  }, []);
+    announce('Camera reset to default view');
+  }, [announce]);
 
   const handleNewVillage = useCallback(() => {
     const nextSeed = generateRandomSeed();
     setSeed(nextSeed);
     updateUrlParams({ seed: nextSeed, defaultGreeting: DEFAULT_GREETING });
-    setAnnouncement(`Generated new village seed ${nextSeed}`);
-  }, []);
+    announce(`Generated new village seed ${nextSeed}`);
+  }, [announce]);
 
   const handleToggleMute = useCallback(() => {
     const next = !muted;
     soundEngine.setMuted(next);
     setMuted(next);
-    setAnnouncement(next ? 'Audio muted' : 'Audio unmuted');
-  }, [muted]);
+    announce(next ? 'Audio muted' : 'Audio unmuted');
+  }, [announce, muted]);
 
   const handleToggleAutoRotate = useCallback(() => {
     const next = !autoRotate;
     setAutoRotateOverride(next);
-    setAnnouncement(next ? 'Auto-rotate enabled' : 'Auto-rotate paused');
-  }, [autoRotate]);
+    announce(next ? 'Auto-rotate enabled' : 'Auto-rotate paused');
+  }, [announce, autoRotate]);
 
   const handleToggleHud = useCallback(() => {
     const next = !hudExpanded;
     setHudExpanded(next);
-    setAnnouncement(next ? 'Controls expanded' : 'Controls collapsed');
-  }, [hudExpanded]);
+    announce(next ? 'Controls expanded' : 'Controls collapsed');
+  }, [announce, hudExpanded]);
 
   const handleCommitGreeting = useCallback(() => {
     const sanitized = sanitizeGreeting(draftGreeting);
@@ -146,8 +132,8 @@ function App() {
     setGreeting(DEFAULT_GREETING);
     setDraftGreeting(DEFAULT_GREETING);
     updateUrlParams({ greeting: DEFAULT_GREETING, defaultGreeting: DEFAULT_GREETING });
-    setAnnouncement('Greeting reset to default');
-  }, []);
+    announce('Greeting reset to default');
+  }, [announce]);
 
   const handleToggleShare = useCallback(() => {
     if (shareOpen) {
@@ -185,7 +171,7 @@ function App() {
       <div className="absolute top-5 left-0 right-0 z-10 text-center pointer-events-none">
         <div className="max-w-3xl mx-auto px-4">
           <h1 className="text-[clamp(1.65rem,5vw,3.75rem)] leading-tight line-clamp-2 break-words font-bold text-white tracking-widest uppercase drop-shadow-[0_2px_14px_rgba(5,5,16,0.95)] font-sans">
-            {greeting}
+            {displayedGreeting}
           </h1>
           <p className="text-blue-200 mt-2 text-sm tracking-wider opacity-90 drop-shadow-[0_1px_8px_rgba(5,5,16,0.95)]">
             Voxel Celebration
@@ -200,7 +186,7 @@ function App() {
       </p>
 
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
+        <span key={announcement.id}>{announcement.message}</span>
       </div>
 
       <Suspense

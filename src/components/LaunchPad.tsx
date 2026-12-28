@@ -70,6 +70,9 @@ export const LaunchPad: FC<LaunchPadProps> = ({ position, onShootMega }) => {
         }}
         onClick={(e) => {
           e.stopPropagation();
+          if (e.delta !== undefined && e.delta > 5) {
+            return;
+          }
           const [color, secondaryColor] =
             COLORS.megaFireworks[Math.floor(Math.random() * COLORS.megaFireworks.length)];
           const shape = pickShellShape(Math.random, 'mega');

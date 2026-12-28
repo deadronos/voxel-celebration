@@ -255,6 +255,54 @@ describe('SoundEngine', () => {
     expect(removeSpy).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
   });
 
+  it('keeps stereo panner connected until all burst and launch sources end', () => {
+    const mock = createMockAudioContext();
+    Object.defineProperty(window, 'AudioContext', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(function AudioContextMock() {
+        return mock.ctx;
+      }),
+    });
+
+    const engine = new SoundEngine();
+    engine.setMuted(false);
+
+    const sourcesBefore = mock.sources.length;
+    const oscsBefore = mock.oscillators.length;
+    engine.playBurst(10, true, 'peony');
+
+    const panner = mock.panners[0];
+    const burstSources = mock.sources.slice(sourcesBefore);
+    const burstSub = mock.oscillators[oscsBefore];
+    const [boom, ...pops] = burstSources;
+
+    // Even after every crackle pop and sub-thump ends, the panner must stay connected for the boom tail
+    for (const pop of pops) {
+      pop.onended?.();
+    }
+    burstSub.onended?.();
+    expect(panner.disconnect).not.toHaveBeenCalled();
+
+    // Once the final source (boom) finishes, the panner disconnects cleanly
+    boom.onended?.();
+    expect(panner.disconnect).toHaveBeenCalledTimes(1);
+
+    // Same ref-counted safety for playLaunch regardless of node end order
+    vi.advanceTimersByTime(100);
+    const launchSourcesBefore = mock.sources.length;
+    const launchOscsBefore = mock.oscillators.length;
+    engine.playLaunch(-5, false);
+
+    const launchPanner = mock.panners[1];
+    mock.oscillators[launchOscsBefore].onended?.();
+    expect(launchPanner.disconnect).not.toHaveBeenCalled();
+    mock.sources[launchSourcesBefore].onended?.();
+    expect(launchPanner.disconnect).toHaveBeenCalledTimes(1);
+
+    engine.dispose();
+  });
+
   it('no-ops gracefully when Web Audio API is unavailable', () => {
     Object.defineProperty(window, 'AudioContext', {
       configurable: true,

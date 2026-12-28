@@ -161,4 +161,32 @@ describe('LaunchPad', () => {
 
     await r1.unmount();
   });
+
+  it('ignores click launches when pointer drag delta exceeds 5px', async () => {
+    const onShootMega = vi.fn();
+    let renderer!: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(
+        <LaunchPad position={[0, 0, 0]} onShootMega={onShootMega} />
+      );
+    });
+
+    const interactiveGroup = renderer.scene.find(
+      (node: SceneNode) => typeof node.props.onPointerOver === 'function'
+    );
+    const stopPropagation = vi.fn();
+    await ReactThreeTestRenderer.act(async () => {
+      (
+        interactiveGroup.props.onClick as (event: {
+          stopPropagation: () => void;
+          delta?: number;
+        }) => void
+      )({ stopPropagation, delta: 12 });
+    });
+
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onShootMega).not.toHaveBeenCalled();
+
+    await renderer.unmount();
+  });
 });

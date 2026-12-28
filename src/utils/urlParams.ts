@@ -1,6 +1,37 @@
 export const MAX_SEED = 0xffffffff;
+export const DEFAULT_GREETING = 'Happy New Year';
+export const MAX_GREETING_LENGTH = 80;
 
 const STRICT_DIGITS_REGEX = /^\d+$/;
+
+export function sanitizeGreeting(rawGreeting: string | null): string {
+  if (typeof rawGreeting !== 'string') {
+    return DEFAULT_GREETING;
+  }
+
+  const trimmedGreeting = rawGreeting.trim();
+
+  if (!trimmedGreeting) {
+    return DEFAULT_GREETING;
+  }
+
+  const normalizedGreeting = trimmedGreeting
+    .replace(/^['"]+|['"]+$/g, '')
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_GREETING_LENGTH)
+    .trim();
+
+  return normalizedGreeting || DEFAULT_GREETING;
+}
+
+export function getGreetingFromSearch(search: string): string {
+  const searchParams = new URLSearchParams(search);
+  return sanitizeGreeting(searchParams.get('greeting'));
+}
 
 export function parseSeed(raw: string | null): number | null {
   if (raw === null || !STRICT_DIGITS_REGEX.test(raw)) {

@@ -142,6 +142,13 @@ export class SoundEngine {
     const now = ctx.currentTime;
     const duration = isMega ? 0.52 : 0.34;
     const out = this.createPannedDestination(ctx, masterGain, worldX);
+    let remainingSources = 2;
+    const releaseOut = () => {
+      remainingSources -= 1;
+      if (remainingSources === 0) {
+        out.cleanup();
+      }
+    };
 
     // Band-pass filtered noise whoosh
     const noise = ctx.createBufferSource();
@@ -164,6 +171,7 @@ export class SoundEngine {
       this.safeDisconnect(noise);
       this.safeDisconnect(filter);
       this.safeDisconnect(noiseGain);
+      releaseOut();
     };
     noise.start(now, Math.random() * Math.max(0.1, NOISE_DURATION_SECONDS - duration), duration);
     noise.stop(now + duration + 0.02);
@@ -186,7 +194,7 @@ export class SoundEngine {
     osc.onended = () => {
       this.safeDisconnect(osc);
       this.safeDisconnect(oscGain);
-      out.cleanup();
+      releaseOut();
     };
     osc.start(now);
     osc.stop(now + duration + 0.02);
@@ -214,6 +222,15 @@ export class SoundEngine {
     const now = ctx.currentTime;
     const boomDuration = isMega ? 0.95 : 0.58;
     const out = this.createPannedDestination(ctx, masterGain, worldX);
+    const hasExtraCrackle = isMega || shape === 'strobe' || shape === 'willow';
+    const popCount = hasExtraCrackle ? 5 + Math.floor(Math.random() * 2) : 3;
+    let remainingSources = 2 + popCount;
+    const releaseOut = () => {
+      remainingSources -= 1;
+      if (remainingSources === 0) {
+        out.cleanup();
+      }
+    };
 
     // Low-pass filtered noise boom
     const boom = ctx.createBufferSource();
@@ -235,6 +252,7 @@ export class SoundEngine {
       this.safeDisconnect(boom);
       this.safeDisconnect(lowpass);
       this.safeDisconnect(boomGain);
+      releaseOut();
     };
     boom.start(now, Math.random() * 0.6, boomDuration);
     boom.stop(now + boomDuration + 0.03);
@@ -255,13 +273,12 @@ export class SoundEngine {
     sub.onended = () => {
       this.safeDisconnect(sub);
       this.safeDisconnect(subGain);
+      releaseOut();
     };
     sub.start(now);
     sub.stop(now + (isMega ? 0.48 : 0.32));
 
     // Staggered high-pass crackle pops
-    const hasExtraCrackle = isMega || shape === 'strobe' || shape === 'willow';
-    const popCount = hasExtraCrackle ? 5 + Math.floor(Math.random() * 2) : 3;
 
     for (let i = 0; i < popCount; i++) {
       const popDelay = 0.08 + i * 0.075 + Math.random() * 0.09;
@@ -283,14 +300,11 @@ export class SoundEngine {
       pop.connect(hp);
       hp.connect(popGain);
       popGain.connect(out.input);
-      const isLast = i === popCount - 1;
       pop.onended = () => {
         this.safeDisconnect(pop);
         this.safeDisconnect(hp);
         this.safeDisconnect(popGain);
-        if (isLast) {
-          out.cleanup();
-        }
+        releaseOut();
       };
       pop.start(popStart, Math.random() * 1.4, popDuration);
       pop.stop(popStart + popDuration + 0.02);
