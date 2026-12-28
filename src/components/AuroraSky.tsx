@@ -109,7 +109,7 @@ void main() {
 
   // Fade out at bottom and top using seamless elevation
   float elevation = dir.y * 0.5 + 0.5;
-  float yGradient = smoothstep(0.0, 0.2, elevation) * smoothstep(1.0, 0.4, elevation);
+  float yGradient = smoothstep(0.36, 0.62, elevation) * smoothstep(1.0, 0.4, elevation);
 
   // Color Mixing
   vec3 color = mix(uColor1, uColor2, n1 * 0.5 + 0.5);

@@ -55,6 +55,7 @@ describe('AuroraSky', () => {
 
     expect(material.fragmentShader).toContain('normalize(vPosition)');
     expect(material.fragmentShader).toContain('snoise(vec3');
+    expect(material.fragmentShader).toContain('smoothstep(0.36, 0.62, elevation)');
     expect(material.fragmentShader).not.toContain('vUv.x');
     expect(material.fragmentShader).not.toContain('vUv *');
 

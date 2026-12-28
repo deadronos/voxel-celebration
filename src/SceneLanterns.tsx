@@ -2,13 +2,13 @@ import { SkyLantern } from './components/SkyLantern';
 import { WORLD_OFFSET_Y } from './constants';
 
 export const SKY_LANTERNS: ReadonlyArray<readonly [number, number, number]> = [
-  [-5, 5, -5],
-  [5, 8, 2],
-  [0, 12, 8],
-  [-11, 16, 4],
-  [12, 19, -7],
+  [-5, 9, -5],
+  [5, 11, 2],
+  [0, 14, 8],
+  [-11, 17, 4],
+  [12, 20, -7],
   [-8, 24, -12],
-  [9, 3, 11],
+  [9, 10, 11],
   [2, 28, -14],
 ];
 

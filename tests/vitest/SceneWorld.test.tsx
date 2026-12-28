@@ -4,7 +4,11 @@ import { render } from '@testing-library/react';
 import { Vector3 } from 'three';
 import { WORLD_OFFSET_Y } from '@/constants';
 
-import type { VillageLayout } from '@/utils/villageLayout';
+import {
+  computeVillageKeyLightPositions,
+  generateVillageLayout,
+  type VillageLayout,
+} from '@/utils/villageLayout';
 
 const houseProps: Array<Record<string, unknown>> = [];
 const launchPadProps: Array<Record<string, unknown>> = [];
@@ -167,5 +171,22 @@ describe('SceneWorld', () => {
       />
     );
     expect(onWorldReady).toHaveBeenCalledTimes(2);
+  });
+
+  it('positions the 3 key pointLights using computeVillageKeyLightPositions(layout) and shifts on seed change', () => {
+    const parsePos = (el: Element) => el.getAttribute('position')?.split(',').map(Number);
+
+    const { container, rerender } = render(
+      <SceneWorld onShootRocket={mockOnShootRocket} seed={101} />
+    );
+    const expected101 = computeVillageKeyLightPositions(generateVillageLayout(101));
+    const positions101 = Array.from(container.querySelectorAll('pointlight')).map(parsePos);
+    expect(positions101).toEqual(expected101.map((p) => [...p]));
+
+    rerender(<SceneWorld onShootRocket={mockOnShootRocket} seed={202} />);
+    const expected202 = computeVillageKeyLightPositions(generateVillageLayout(202));
+    const positions202 = Array.from(container.querySelectorAll('pointlight')).map(parsePos);
+    expect(positions202).toEqual(expected202.map((p) => [...p]));
+    expect(positions202).not.toEqual(positions101);
   });
 });

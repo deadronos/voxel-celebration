@@ -42,6 +42,26 @@ function dist2D(ax: number, az: number, bx: number, bz: number): number {
   return Math.hypot(ax - bx, az - bz);
 }
 
+function distToSegment2D(
+  px: number,
+  pz: number,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number
+): number {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const lenSq = abx * abx + abz * abz;
+  if (lenSq < 1e-6) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (pz - az) * abz) / lenSq));
+  return Math.hypot(px - (ax + abx * t), pz - (az + abz * t));
+}
+
+function round2(n: number): number {
+  return Number(n.toFixed(2));
+}
+
 function range(rng: Rng, min: number, max: number): number {
   return min + rng() * (max - min);
 }
@@ -259,32 +279,83 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
   const trees: TreePlacement[] = [];
   for (let i = 0; i < 6; i++) {
     const festive = i < 4;
-    const minR = festive ? 3.8 : 9.0;
-    const maxR = festive ? 11.5 : 16.0;
+    const minR = festive ? 5.4 : 9.8;
+    const maxR = festive ? 13.5 : 16.2;
     const fallback: readonly [number, number] = [
-      Math.cos((i / 6) * Math.PI * 2) * (festive ? 6.5 : 12.5),
-      Math.sin((i / 6) * Math.PI * 2) * (festive ? 5.5 : 10.0) - 2,
+      Math.cos((i / 6) * Math.PI * 2) * (festive ? 7.5 : 13.0),
+      Math.sin((i / 6) * Math.PI * 2) * (festive ? 6.5 : 10.5) - 2,
     ];
 
-    const [tx, tz] = pickClearPoint(
+    const isTreeClear = (
+      x: number,
+      z: number,
+      minTreeDist: number,
+      houseMargin: number,
+      lightDist: number
+    ) => {
+      if (Math.hypot(x, z) > 16.5) return false;
+      if (roughLakeDistance(x, z) < 1.28) return false;
+      if (dist2D(x, z, squareCenter[0], squareCenter[1]) < 5.2) return false;
+      if (distToSegment2D(x, z, pierX, 11.4, squareCenter[0], squareCenter[1]) < 3.4) return false;
+      if (!clearOfHouses(x, z, houseMargin)) return false;
+      if (!clearOfPads(x, z, 3.8)) return false;
+      if (streetLights.some((l) => dist2D(x, z, l[0], l[2]) < lightDist)) return false;
+      return trees.every((t) => dist2D(x, z, t.position[0], t.position[2]) >= minTreeDist);
+    };
+
+    const isStrictTreeClear = (x: number, z: number) => isTreeClear(x, z, 4.8, 2.2, 2.6);
+
+    const findRingClearTree = (
+      minTreeDist: number,
+      houseMargin: number,
+      lightDist: number
+    ): readonly [number, number] => {
+      for (let r = 5.4; r <= 16.4; r += 0.5) {
+        for (let k = 0; k < 64; k++) {
+          const a = -Math.PI + (k / 64) * Math.PI * 2;
+          const cx = squareCenter[0] + Math.cos(a) * r;
+          const cz = squareCenter[1] + Math.sin(a) * r;
+          if (isTreeClear(cx, cz, minTreeDist, houseMargin, lightDist)) return [cx, cz];
+        }
+      }
+      return [Number.NaN, Number.NaN];
+    };
+
+    const primary = pickClearPoint(
       rng,
       () => {
         const a = range(rng, 0, Math.PI * 2);
         const r = range(rng, minR, maxR);
         return [squareCenter[0] + Math.cos(a) * r, squareCenter[1] + Math.sin(a) * r];
       },
-      (x, z) => {
-        if (Math.hypot(x, z) > 16.5) return false;
-        if (roughLakeDistance(x, z) < 1.28) return false;
-        if (dist2D(x, z, pierX, 10.8) < 3.4) return false;
-        if (dist2D(x, z, squareCenter[0], squareCenter[1]) < 3.0) return false;
-        if (!clearOfHouses(x, z, 2.0)) return false;
-        if (!clearOfPads(x, z, 3.8)) return false;
-        if (streetLights.some((l) => dist2D(x, z, l[0], l[2]) < 2.1)) return false;
-        return trees.every((t) => dist2D(x, z, t.position[0], t.position[2]) >= 3.2);
-      },
-      fallback
+      isStrictTreeClear,
+      [Number.NaN, Number.NaN],
+      240
     );
+
+    let [tx, tz] = primary;
+    if (!Number.isFinite(tx)) {
+      [tx, tz] = pickClearPoint(
+        rng,
+        () => {
+          const a = range(rng, 0, Math.PI * 2);
+          const r = range(rng, 5.2, 16.4);
+          return [squareCenter[0] + Math.cos(a) * r, squareCenter[1] + Math.sin(a) * r];
+        },
+        isStrictTreeClear,
+        [Number.NaN, Number.NaN],
+        240
+      );
+    }
+    if (!Number.isFinite(tx)) {
+      [tx, tz] = findRingClearTree(4.8, 2.2, 2.6);
+    }
+    if (!Number.isFinite(tx)) {
+      [tx, tz] = findRingClearTree(4.2, 1.8, 2.2);
+    }
+    if (!Number.isFinite(tx)) {
+      [tx, tz] = fallback;
+    }
 
     trees.push({
       key: `tree-${i + 1}`,
@@ -329,6 +400,53 @@ export function generateVillageLayout(seed = 20261222): VillageLayout {
     launchPads,
     bushes,
   };
+}
+
+/**
+ * Computes 3 deterministic warm village key-light positions anchored to the plaza
+ * and the weighted left/right centroids of cottages and outer street lamps.
+ */
+export function computeVillageKeyLightPositions(
+  layout: VillageLayout
+): readonly [Vec3, Vec3, Vec3] {
+  const [sx, sz] = layout.squareCenter;
+  const plazaLight: Vec3 = [sx, 4.5, sz];
+
+  let leftW = 0;
+  let leftX = 0;
+  let leftZ = 0;
+  let rightW = 0;
+  let rightX = 0;
+  let rightZ = 0;
+
+  const accumulate = (x: number, z: number, weight: number) => {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    if (x < sx) {
+      leftW += weight;
+      leftX += x * weight;
+      leftZ += z * weight;
+    } else {
+      rightW += weight;
+      rightX += x * weight;
+      rightZ += z * weight;
+    }
+  };
+
+  for (let i = 0; i < layout.houses.length; i++) {
+    const [hx, , hz] = layout.houses[i].position;
+    accumulate(hx, hz, 2.0);
+  }
+  for (let i = 1; i < layout.streetLights.length; i++) {
+    const [lx, , lz] = layout.streetLights[i];
+    accumulate(lx, lz, 1.0);
+  }
+
+  const leftLight: Vec3 =
+    leftW > 0 ? [round2(leftX / leftW), 4.0, round2(leftZ / leftW)] : [-8.5, 4.0, -5.5];
+  const rightLight: Vec3 =
+    rightW > 0 ? [round2(rightX / rightW), 4.0, round2(rightZ / rightW)] : [8.5, 4.0, -5.5];
+
+  return [plazaLight, leftLight, rightLight];
 }
 
 /**

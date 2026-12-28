@@ -6,12 +6,14 @@ import { getSharedBoxGeometry } from '@/utils/threeCache';
 
 export const PUFFS_PER_CHIMNEY = 8;
 
-const SmokeMaterial = new THREE.MeshStandardMaterial({
-  color: '#9db1cc',
+export const SmokeMaterial = new THREE.MeshStandardMaterial({
+  color: '#c9daf0',
+  emissive: '#3e4f6e',
+  emissiveIntensity: 0.35,
   roughness: 1,
   metalness: 0,
   transparent: true,
-  opacity: 0.34,
+  opacity: 0.52,
   depthWrite: false,
 });
 
@@ -64,8 +66,8 @@ const ChimneySmokeComponent: FC<ChimneySmokeProps> = ({ houses }) => {
           originZ: oz,
           phase: i / PUFFS_PER_CHIMNEY + ((h * 0.19) % 1),
           cycleDuration: 4.2 + (seed % 7) * 0.18,
-          riseHeight: 2.8 + (seed % 5) * 0.22,
-          baseScale: 0.16 + (seed % 4) * 0.035,
+          riseHeight: 3.8 + (seed % 5) * 0.3,
+          baseScale: 0.24 + (seed % 4) * 0.045,
           swayPhase: seed * 0.73,
           swayAmp: 0.16 + (seed % 3) * 0.06,
         });
@@ -97,11 +99,11 @@ const ChimneySmokeComponent: FC<ChimneySmokeProps> = ({ houses }) => {
       // Smooth fade-in from chimney flue, gentle expansion, then fade-out aloft
       const fadeIn = THREE.MathUtils.clamp(progress / 0.16, 0, 1);
       const fadeOut = THREE.MathUtils.clamp((1 - progress) / 0.28, 0, 1);
-      const growth = 0.75 + progress * 0.95;
+      const growth = 0.8 + progress * 1.15;
       const scale = p.baseScale * growth * fadeIn * fadeOut;
 
       const y = p.originY + progress * p.riseHeight;
-      const windDrift = progress * progress * 0.7;
+      const windDrift = progress * progress * 0.95;
       const swayX = Math.sin(elapsed * 0.8 + p.swayPhase) * p.swayAmp * progress;
       const swayZ = Math.cos(elapsed * 0.65 + p.swayPhase) * p.swayAmp * progress;
 

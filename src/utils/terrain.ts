@@ -6,8 +6,18 @@ export const LAKE_CENTER_Z = 16.5;
 export const LAKE_RADIUS_X = 9.2;
 export const LAKE_RADIUS_Z = 4.9;
 export const LAKE_SURFACE_Y = -0.32;
+export const TERRAIN_OUTER_RADIUS = 24.5;
 
 const VILLAGE_PLATEAU_RADIUS = 17.8;
+
+/**
+ * Organic outer diorama boundary radius at world (x, z), clamped to [23.8, 26.0]
+ * so the perimeter pine ring and frozen lake stay cleanly inside the circular rim.
+ */
+export function getTerrainEdgeRadius(x: number, z: number): number {
+  const wobble = (fbm2D(x * 0.08 + 5.2, z * 0.08 - 3.7, 2, 811) - 0.5) * 3.0;
+  return Math.max(23.8, Math.min(26.0, TERRAIN_OUTER_RADIUS + wobble));
+}
 
 /**
  * Signed distance ratio to the organic frozen lake shoreline.

@@ -2,7 +2,12 @@ import React from 'react';
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { InstancedMesh } from 'three';
-import { ChimneySmoke, PUFFS_PER_CHIMNEY, getChimneyTopPosition } from '@/components/ChimneySmoke';
+import {
+  ChimneySmoke,
+  PUFFS_PER_CHIMNEY,
+  SmokeMaterial,
+  getChimneyTopPosition,
+} from '@/components/ChimneySmoke';
 import type { HousePlacement } from '@/utils/villageLayout';
 
 const SAMPLE_HOUSES: readonly HousePlacement[] = [
@@ -71,5 +76,33 @@ describe('ChimneySmoke', () => {
     expect(x2).toBeCloseTo(7, 5);
     expect(y2).toBeCloseTo(6.35, 5);
     expect(z2).toBeCloseTo(-7.5, 5);
+  });
+
+  it('uses a readable smoke material opacity and emits visible puff scales aloft', async () => {
+    expect(SmokeMaterial.opacity).toBeGreaterThanOrEqual(0.45);
+    expect(SmokeMaterial.transparent).toBe(true);
+    expect(SmokeMaterial.depthWrite).toBe(false);
+
+    const renderer = await ReactThreeTestRenderer.create(<ChimneySmoke houses={SAMPLE_HOUSES} />);
+    const instancedMeshes = renderer.scene.findAll(
+      (n) => (n.instance as unknown as InstancedMesh)?.isInstancedMesh === true
+    );
+    const mesh = instancedMeshes[0].instance as unknown as InstancedMesh;
+
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.5);
+    });
+
+    // Extract max instance scale from the 4x4 column-major instanceMatrix buffer
+    let maxScale = 0;
+    const arr = mesh.instanceMatrix.array;
+    for (let i = 0; i < mesh.count; i++) {
+      const o = i * 16;
+      const sx = Math.hypot(arr[o], arr[o + 1], arr[o + 2]);
+      if (sx > maxScale) maxScale = sx;
+    }
+    expect(maxScale).toBeGreaterThan(0.35);
+
+    await renderer.unmount();
   });
 });
