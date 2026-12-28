@@ -15,15 +15,17 @@ This document captures the high-level architecture, component responsibilities, 
   - Sanitizes `?greeting=` query params (`MAX_GREETING_LENGTH = 80`) and mounts the Suspense fallback + lazy `SceneCanvas`.
 - `SceneCanvas.tsx`
   - Configures `<Canvas shadows="variance" dpr={1}>`, primary VSM shadow-casting moon `directionalLight`, fill lights, fog (`['#0a0b24', 20, 56]`), staged hydration, `ShadowMapController` (static shadow baking with `autoUpdate = false`, one-shot `needsUpdate = true` on `onWorldReady`/layout/context restore), and `WebGLContextListener`.
+  - Handles `tier: 'mega'` rocket launches as 3-rocket staggered fan salvos (`0ms`, `140ms`, `280ms`) with synchronous `pos.clone()`, `salvoTimersRef` cleanup on fire, `contextLost`, and unmount, and `document.hidden` guards.
   - On `webglcontextlost`, unmounts heavy subsystems (`DynamicResScaler`, `SceneAtmosphere`, `SceneLanterns`, `FireworksManager`, `ScenePostProcessing`) and displays a recovery overlay with a one-click Reload button; restores cleanly on `webglcontextrestored`.
 - `SceneWorld.tsx`
   - Generates a collision-free procedural village layout via `generateVillageLayout(seed)` (`src/utils/villageLayout.ts`), signals `onWorldReady` after layout commit for shadow baking, mounts 3 curated warm village key `pointLight`s, and renders `Ground` (`castShadow={false}`, `receiveShadow={true}`), `IceLake`, `StaticVillageProps` (3 batched instanced layers for details, street lights, trees, and bushes), `ChimneySmoke`, `House`s, and `LaunchPad`s.
-- `components/InstancedVoxels.tsx` & `utils/threeCache.ts`
+- `components/InstancedVoxels.tsx`, `components/TwinklingVoxels.tsx` & `utils/threeCache.ts`
   - All static voxel models share a single cached `BoxGeometry` and cached `MeshStandardMaterial` / `MeshBasicMaterial` instances.
+  - `TwinklingVoxels` animates per-instance `DynamicDrawUsage` `instanceColor` shimmer without mutating shared geometry/materials, pausing when `document.hidden`.
   - `<instancedMesh dispose={null}>` protects shared geometry/materials from R3F's recursive disposal, while a `useEffect` cleanup explicitly calls `mesh.dispose()` to free per-mesh `instanceMatrix` / `instanceColor` GPU buffers on unmount or count changes.
 - `components/FireworksManager.tsx` & `utils/fireworks.ts`
-  - CPU-simulated instanced particle ring buffer (`MAX_PARTICLES = 8000`, `MAX_ROCKETS = 256`, `MAX_LIGHTS = 4`) using active-index compaction (`activeIndices`/`activePos`), `Float64Array` `startTime` for exact spawn-frame age, and the shared `getFireworksParticleMaterial()` (`MeshBasicMaterial`, `toneMapped: false`) for cross-browser / Safari WebKit compatibility under post-processing.
-  - Short-circuits idle frames completely (skipping particle scans and GPU buffer uploads when no rockets or live particles exist) and tempers HDR brightness for high-luminance/white bursts via `getExplosionBrightness`.
+  - CPU-simulated instanced particle ring buffer (`MAX_PARTICLES = 8000`, `MAX_ROCKETS = 256`, `MAX_LIGHTS = 4`) using active-index compaction (`activeIndices`/`activePos`), `Float64Array` `startTime` for exact spawn-frame age, closed-form drag/gravity physics, thermal ember cooling (`applyCoolingColor`), festive shell generators (`peony`, `willow`, `double-ring`, `strobe`, `tier: 'mega'`), time-accumulator trails with lateral drift, a 4-slot decaying flash light pool, and the shared `getFireworksParticleMaterial()` (`MeshBasicMaterial`, `toneMapped: false`) for cross-browser / Safari WebKit compatibility under post-processing.
+  - Short-circuits idle frames completely (skipping particle scans, flash updates, and GPU buffer uploads when no rockets, live particles, or active flashes exist) and tempers HDR brightness for high-luminance/white bursts via `getExplosionBrightness`.
 - `components/IceLake.tsx`
   - Uses `@react-three/drei`'s `MeshReflectorMaterial` with a **fixed** `LAKE_REFLECT_RESOLUTION = 256` (decoupled from dynamic DPR) because `MeshReflectorMaterial` reallocates 4 HalfFloat render targets, a `DepthTexture`, and a `BlurPass` on `resolution` changes without disposing prior targets.
 - `components/DynamicResScaler.tsx`
@@ -39,7 +41,7 @@ This document captures the high-level architecture, component responsibilities, 
 
 ## Testability & Observability
 
-- Pure logic (`voxelBuilder`, `voxelModels`, `terrain`, `villageLayout`, `fireworks`, `rocket`, `DynamicResScaler` math, `App` greeting sanitization, `indexHtmlAssets`) is unit-tested in `tests/vitest/` (31 suites, 154 tests).
+- Pure logic (`voxelBuilder`, `voxelModels`, `terrain`, `villageLayout`, `fireworks`, `rocket`, `DynamicResScaler` math, `App` greeting sanitization, `indexHtmlAssets`) is unit-tested in `tests/vitest/` (32 suites, 169 tests).
 - `DynamicResScaler` exposes `window.__FPS__` for `tests/performance.spec.ts` (Playwright FPS baseline benchmark).
 
 ---

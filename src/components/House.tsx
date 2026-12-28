@@ -1,4 +1,5 @@
 import { useMemo, useEffect, memo, type FC } from 'react';
+import { useFrame } from '@react-three/fiber';
 import { InstancedVoxels } from './InstancedVoxels';
 import { COLORS } from '../constants';
 import * as THREE from 'three';
@@ -34,12 +35,35 @@ const House: FC<HouseProps> = ({
     [depth, width, x, z]
   );
 
-  const litWindowMaterial = useMemo(() => getFireworksParticleMaterial(), []);
-
   const { solid: solidInstances, emissive: litWindowInstances } = useMemo(
     () => buildHouseVoxels({ width, height, depth, litWindows, seed }),
     [depth, height, litWindows, seed, width]
   );
+
+  const litWindowMaterial = useMemo(
+    () => (litWindowInstances.length > 0 ? getFireworksParticleMaterial().clone() : null),
+    [litWindowInstances.length]
+  );
+
+  useEffect(() => {
+    return () => {
+      litWindowMaterial?.dispose();
+    };
+  }, [litWindowMaterial]);
+
+  useFrame((state) => {
+    if (
+      paused ||
+      !litWindowMaterial ||
+      litWindowInstances.length === 0 ||
+      (typeof document !== 'undefined' && document.hidden)
+    ) {
+      return;
+    }
+    const t = state.clock.getElapsedTime();
+    const f = 0.92 + 0.07 * Math.sin(t * 2.3 + seed) + 0.04 * Math.sin(t * 5.7 + seed * 1.9);
+    litWindowMaterial.color.setRGB(f, f * 0.96, f * 0.88, THREE.LinearSRGBColorSpace);
+  });
 
   useEffect(() => {
     if (paused) return;
@@ -113,7 +137,7 @@ const House: FC<HouseProps> = ({
   return (
     <group position={[x, y, z]} rotation={[0, rotation, 0]}>
       <InstancedVoxels instances={solidInstances} />
-      {litWindowInstances.length > 0 ? (
+      {litWindowInstances.length > 0 && litWindowMaterial ? (
         <InstancedVoxels
           instances={litWindowInstances}
           material={litWindowMaterial}

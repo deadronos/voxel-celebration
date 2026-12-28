@@ -1,5 +1,6 @@
 import { useMemo, memo, type FC } from 'react';
 import { InstancedVoxels } from './InstancedVoxels';
+import { TwinklingVoxels } from './TwinklingVoxels';
 import { VoxelModel } from './VoxelModel';
 import { getFireworksParticleMaterial, getVoxelMaterial } from '@/utils/threeCache';
 import {
@@ -127,7 +128,7 @@ const StaticVillagePropsComponent: FC<{ layout?: VillageLayout }> = ({
     <>
       <InstancedVoxels instances={solid} />
       {glowEmissive.length > 0 ? (
-        <InstancedVoxels
+        <TwinklingVoxels
           instances={glowEmissive}
           material={glowMaterial}
           castShadow={false}

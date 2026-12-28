@@ -8,9 +8,10 @@ import { ChimneySmoke } from './components/ChimneySmoke';
 import { LaunchPad } from './components/LaunchPad';
 import { WORLD_OFFSET_Y } from './constants';
 import { generateVillageLayout } from './utils/villageLayout';
+import type { AddRocketOptions } from './utils/rocketStore';
 
 type SceneWorldProps = {
-  onShootRocket: (startPos: Vector3, color: string) => void;
+  onShootRocket: (startPos: Vector3, color: string, options?: AddRocketOptions) => void;
   seed?: number;
   paused?: boolean;
   onWorldReady?: () => void;
@@ -32,8 +33,12 @@ function SceneWorldComponent({
   }, [layout, onWorldReady]);
 
   const handleShootFromWorld = useCallback(
-    (localPos: Vector3, color: string) => {
-      onShootRocket(new Vector3(localPos.x, localPos.y + WORLD_OFFSET_Y, localPos.z), color);
+    (localPos: Vector3, color: string, options?: AddRocketOptions) => {
+      onShootRocket(
+        new Vector3(localPos.x, localPos.y + WORLD_OFFSET_Y, localPos.z),
+        color,
+        options
+      );
     },
     [onShootRocket]
   );

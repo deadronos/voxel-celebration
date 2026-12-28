@@ -8,6 +8,12 @@ const instancedCalls: Array<{
   castShadow?: boolean;
   receiveShadow?: boolean;
 }> = [];
+const twinklingCalls: Array<{
+  instances: unknown;
+  material?: unknown;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+}> = [];
 const getVoxelMaterialSpy = vi.fn((args: unknown) => {
   void args;
   return { kind: 'mockMaterial' };
@@ -31,6 +37,23 @@ vi.mock('@/components/InstancedVoxels', () => ({
   },
 }));
 
+vi.mock('@/components/TwinklingVoxels', () => ({
+  TwinklingVoxels: ({
+    instances,
+    material,
+    castShadow,
+    receiveShadow,
+  }: {
+    instances: unknown;
+    material?: unknown;
+    castShadow?: boolean;
+    receiveShadow?: boolean;
+  }) => {
+    twinklingCalls.push({ instances, material, castShadow, receiveShadow });
+    return <div data-testid="twinkling" />;
+  },
+}));
+
 vi.mock('@/utils/threeCache', () => ({
   getVoxelMaterial: (args: unknown) => getVoxelMaterialSpy(args),
   getFireworksParticleMaterial: () => getFireworksParticleMaterialSpy(),
@@ -47,6 +70,7 @@ import {
 
 afterEach(() => {
   instancedCalls.length = 0;
+  twinklingCalls.length = 0;
   getVoxelMaterialSpy.mockClear();
   getFireworksParticleMaterialSpy.mockClear();
   vi.restoreAllMocks();
@@ -132,12 +156,14 @@ describe('VillageDetails', () => {
 });
 
 describe('StaticVillageProps', () => {
-  it('batches solid, glow emissive, and lamp emissive layers with expected materials and shadow flags', () => {
+  it('batches solid and lamp layers with InstancedVoxels and glow emissive with TwinklingVoxels', () => {
     render(<StaticVillageProps />);
 
-    expect(instancedCalls).toHaveLength(3);
+    expect(instancedCalls).toHaveLength(2);
+    expect(twinklingCalls).toHaveLength(1);
 
-    const [solidCall, glowCall, lampCall] = instancedCalls;
+    const [solidCall, lampCall] = instancedCalls;
+    const [glowCall] = twinklingCalls;
     expect((solidCall.instances as unknown[]).length).toBeGreaterThan(1000);
     expect(solidCall.material).toBeUndefined();
     expect(solidCall.castShadow).toBeUndefined();

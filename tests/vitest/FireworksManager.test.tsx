@@ -355,9 +355,9 @@ describe('FireworksManager', () => {
       .map((node: any) => node.instance as InstancedMesh)
       .find((m: InstancedMesh) => m.instanceMatrix.count === 8000)!;
 
-    // Frame 1: first burst spawns (durations in [1.5, 2.0])
+    // Frame 1: first burst spawns (peony durations in [1.55, 2.0])
     await ReactThreeTestRenderer.act(async () => {
-      rocketStore.addRocket(new Vector3(0, 0, 0), '#ff0000');
+      rocketStore.addRocket(new Vector3(0, 0, 0), '#ff0000', { shape: 'peony' });
     });
     await ReactThreeTestRenderer.act(async () => {
       simTime = 10.016;
@@ -366,9 +366,9 @@ describe('FireworksManager', () => {
     const firstBurstCount = particleMesh.count;
     expect(firstBurstCount).toBeGreaterThan(0);
 
-    // Frame 2: second burst spawns while first is still live (durations in [1.5, 2.0])
+    // Frame 2: second burst spawns while first is still live (peony durations in [1.55, 2.0])
     await ReactThreeTestRenderer.act(async () => {
-      rocketStore.addRocket(new Vector3(5, 0, 0), '#00ff00');
+      rocketStore.addRocket(new Vector3(5, 0, 0), '#00ff00', { shape: 'peony' });
     });
     await ReactThreeTestRenderer.act(async () => {
       simTime = 11.4;
@@ -385,6 +385,148 @@ describe('FireworksManager', () => {
       await renderer.advanceFrames(1, 0.016);
     });
     expect(particleMesh.count).toBe(secondBurstCount);
+
+    clockSpy.mockRestore();
+    await renderer.unmount();
+  });
+
+  it('triggers decaying explosion flash lights, evicts the oldest slot past 4, and keeps ticking flashes after particles expire', async () => {
+    let simTime = 1;
+    const clockSpy = vi.spyOn(Clock.prototype, 'getElapsedTime').mockImplementation(() => simTime);
+    stepRocketPositionMock.mockReturnValue({ newY: 10, exploded: true });
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    const lights = renderer.scene.findAllByType('PointLight').map((n: any) => n.instance);
+    expect(lights).toHaveLength(4);
+    expect(lights[0].distance).toBe(28);
+    expect(lights[0].decay).toBe(2);
+
+    // Spawn 5 explosions at staggered times to test oldest-slot eviction
+    for (let i = 0; i < 4; i++) {
+      simTime = 1 + i * 0.1;
+      await ReactThreeTestRenderer.act(async () => {
+        rocketStore.addRocket(new Vector3(i * 2, 0, 0), '#ff0000', {
+          shape: 'peony',
+          driftX: 0,
+          driftZ: 0,
+        });
+      });
+      await ReactThreeTestRenderer.act(async () => {
+        await renderer.advanceFrames(1, 0.016);
+      });
+    }
+
+    // Slot 0 was oldest (t=1.0), so the 5th explosion (mega at x=99) must evict slot 0
+    simTime = 1.4;
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(99, 0, 0), '#00ffff', {
+        tier: 'mega',
+        shape: 'peony',
+        driftX: 0,
+        driftZ: 0,
+      });
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.016);
+    });
+
+    expect(lights[0].position.x).toBeCloseTo(99, 4);
+    expect(lights[0].intensity).toBeCloseTo(36, 2);
+
+    // Advance past flash duration (0.9s) and assert all flash lights cleanly reach exact 0
+    simTime = 3.0;
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.016);
+    });
+    for (const light of lights) {
+      expect(light.intensity).toBe(0);
+    }
+
+    // Rewinding clock (age < 0) keeps a newly triggered flash silent until age >= 0
+    simTime = 5.0;
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(1, 2, 3), '#ffffff', {
+        shape: 'peony',
+        driftX: 0,
+        driftZ: 0,
+      });
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.016);
+    });
+    expect(lights[0].intensity).toBeGreaterThan(0);
+
+    // Wait until a clock rewind would make age < 0 (slot was spawned at 5.0)
+    // Note: FireworksManager updates simTimeRef = uTime before running flashes,
+    // so simulate by spawning at 5.0 and triggering next frame at 4.0.
+    // On that frame, no new explosion runs; only existing flash slot evaluates age = -1.
+    simTime = 4.0;
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.016);
+    });
+    expect(lights[0].intensity).toBe(0);
+
+    clockSpy.mockRestore();
+    await renderer.unmount();
+  });
+
+  it('spawns trails via time accumulator capped at 3 per frame and applies lateral drift', async () => {
+    let simTime = 1;
+    const clockSpy = vi.spyOn(Clock.prototype, 'getElapsedTime').mockImplementation(() => simTime);
+    stepRocketPositionMock.mockImplementation((y, speed, delta) => ({
+      newY: y + speed * delta,
+      exploded: false,
+    }));
+
+    let renderer: any;
+    await ReactThreeTestRenderer.act(async () => {
+      renderer = await ReactThreeTestRenderer.create(<FireworksManager />);
+    });
+
+    const meshes = renderer.scene
+      .findAll((n: any) => isInstancedMesh(n.instance))
+      .map((node: any) => node.instance as InstancedMesh);
+    const particleMesh = meshes.find((m: InstancedMesh) => m.instanceMatrix.count === 8000)!;
+
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(0, 0, 0), '#00ff88', {
+        driftX: 2.5,
+        driftZ: -1.5,
+      });
+    });
+
+    // Small delta (0.01s < TRAIL_INTERVAL 0.025s) produces 0 trail particles
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.01;
+      await renderer.advanceFrames(1, 0.01);
+    });
+    expect(particleMesh.count).toBe(0);
+
+    // Clamped MAX_FRAME_DELTA (0.05s) + 0.01s = 0.06s -> spawns 2 trails (leaves 0.01s)
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.05;
+      await renderer.advanceFrames(1, 0.05);
+    });
+    expect(particleMesh.count).toBe(2);
+
+    // Mega rocket uses faster speed (17.5)
+    stepRocketPositionMock.mockClear();
+    await ReactThreeTestRenderer.act(async () => {
+      rocketStore.addRocket(new Vector3(5, 0, 0), '#ff00ff', {
+        tier: 'mega',
+        driftX: 0,
+        driftZ: 0,
+      });
+    });
+    await ReactThreeTestRenderer.act(async () => {
+      simTime += 0.016;
+      await renderer.advanceFrames(1, 0.016);
+    });
+    expect(stepRocketPositionMock).toHaveBeenCalledWith(0, 17.5, 0.016, expect.any(Number));
 
     clockSpy.mockRestore();
     await renderer.unmount();
