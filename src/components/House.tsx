@@ -15,6 +15,7 @@ interface HouseProps {
   height?: number;
   depth?: number;
   paused?: boolean;
+  reducedMotion?: boolean;
 }
 
 const yAxis = new THREE.Vector3(0, 1, 0);
@@ -27,6 +28,7 @@ const House: FC<HouseProps> = ({
   height = 3,
   depth = 4,
   paused = false,
+  reducedMotion = false,
 }) => {
   const [x, y, z] = position;
 
@@ -65,7 +67,10 @@ const House: FC<HouseProps> = ({
       return;
     }
     const t = state.clock.getElapsedTime();
-    const f = 0.92 + 0.07 * Math.sin(t * 2.3 + seed) + 0.04 * Math.sin(t * 5.7 + seed * 1.9);
+    const flickerScale = reducedMotion ? 0.35 : 1;
+    const f =
+      0.92 +
+      flickerScale * (0.07 * Math.sin(t * 2.3 + seed) + 0.04 * Math.sin(t * 5.7 + seed * 1.9));
     litWindowMaterial.color.setRGB(f, f * 0.96, f * 0.88, THREE.LinearSRGBColorSpace);
   });
 
@@ -87,8 +92,8 @@ const House: FC<HouseProps> = ({
         return;
       }
 
-      // Random delay between 5 and 15 seconds
-      const delay = (Math.random() * 10 + 5) * 1000;
+      // Random delay between 5 and 15 seconds (scaled 2.5x when reducedMotion is enabled)
+      const delay = (Math.random() * 10 + 5) * 1000 * (reducedMotion ? 2.5 : 1);
 
       timeoutId = setTimeout(() => {
         timeoutId = undefined;
@@ -136,7 +141,7 @@ const House: FC<HouseProps> = ({
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }
     };
-  }, [depth, height, onShootRocket, paused, rotation, width, x, y, z]);
+  }, [depth, height, onShootRocket, paused, reducedMotion, rotation, width, x, y, z]);
 
   return (
     <group position={[x, y, z]} rotation={[0, rotation, 0]}>

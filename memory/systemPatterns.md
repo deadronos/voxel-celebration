@@ -12,7 +12,11 @@ This document captures the high-level architecture, component responsibilities, 
 ## Key modules & responsibilities
 
 - `App.tsx`
-  - Sanitizes `?greeting=` query params (`MAX_GREETING_LENGTH = 80`) and mounts the Suspense fallback + lazy `SceneCanvas`.
+  - Manages HUD/share/greeting/audio/auto-rotate state, live-previews sanitized `?greeting=` in `<h1>` while keeping raw input spacing, emits re-keyed `aria-live="polite"` announcements, mounts `useKeyboardShortcuts` and `usePrefersReducedMotion`, and renders the Suspense fallback + lazy `SceneCanvas` + `Hud`.
+- `components/Hud.tsx`, `utils/urlParams.ts`, `hooks/useKeyboardShortcuts.ts`, `hooks/usePrefersReducedMotion.ts`
+  - Collapsible glassmorphic toolbar, Share & Greeting popover with clipboard fallback and Escape focus restoration, auto-fading hint pill (stacked above toolbar on mobile), single-sourced `sanitizeGreeting` / `?seed=` URL helpers, global keyboard shortcuts with editable/interactive guards, and `prefers-reduced-motion` subscription.
+- `utils/soundEngine.ts`
+  - Procedural Web Audio synthesizer (`muted = true` by default, lazy `AudioContext` on unmute), stereo-panned launches/bursts, ambient wind, throttling, `visibilitychange` ducking, and reference-counted panner cleanup across all active source nodes.
 - `SceneCanvas.tsx`
   - Configures `<Canvas shadows="variance" dpr={1}>`, primary VSM shadow-casting moon `directionalLight`, fill lights, fog (`['#060716', 26, 58]`), staged hydration, `ShadowMapController` (static shadow baking with `autoUpdate = false`, one-shot `needsUpdate = true` on `onWorldReady`/layout/context restore), and `WebGLContextListener`.
   - Handles `tier: 'mega'` rocket launches as 3-rocket staggered fan salvos (`0ms`, `140ms`, `280ms`) with synchronous `pos.clone()`, `salvoTimersRef` cleanup on fire, `contextLost`, and unmount, and `document.hidden` guards.
@@ -41,7 +45,7 @@ This document captures the high-level architecture, component responsibilities, 
 
 ## Testability & Observability
 
-- Pure logic (`voxelBuilder`, `voxelModels`, `terrain`, `villageLayout`, `fireworks`, `rocket`, `rocketStore`, `DynamicResScaler` math, `App` greeting sanitization, `indexHtmlAssets`) is unit-tested in `tests/vitest/` (32 suites, 178 tests).
+- Pure logic (`voxelBuilder`, `voxelModels`, `terrain`, `villageLayout`, `fireworks`, `rocket`, `rocketStore`, `DynamicResScaler` math, `urlParams` / `App` greeting sanitization, `soundEngine`, `useKeyboardShortcuts`, `usePrefersReducedMotion`, `indexHtmlAssets`) is unit-tested in `tests/vitest/` (37 suites, 218 tests).
 - `DynamicResScaler` exposes `window.__FPS__` for `tests/performance.spec.ts` (Playwright FPS baseline benchmark).
 
 ---

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
+let lastSnowfallProps: Record<string, unknown> | undefined;
 let lastStarsProps: Record<string, unknown> | undefined;
 let lastCloudProps: Record<string, unknown> | undefined;
 
@@ -9,7 +10,10 @@ vi.mock('@/components/AuroraSky', () => ({
 }));
 
 vi.mock('@/components/Snowfall', () => ({
-  Snowfall: () => <div data-testid="snowfall" />,
+  Snowfall: (props: Record<string, unknown>) => {
+    lastSnowfallProps = props;
+    return <div data-testid="snowfall" />;
+  },
 }));
 
 vi.mock('@react-three/drei', () => ({
@@ -55,5 +59,14 @@ describe('SceneAtmosphere', () => {
         color: '#221133',
       })
     );
+    expect(lastSnowfallProps).toEqual(expect.objectContaining({ reducedMotion: false }));
+  });
+
+  it('slows down snowfall, stars, and clouds when reducedMotion is true', () => {
+    render(<SceneAtmosphere reducedMotion />);
+
+    expect(lastSnowfallProps).toEqual(expect.objectContaining({ reducedMotion: true }));
+    expect(lastStarsProps).toEqual(expect.objectContaining({ speed: 0.4 }));
+    expect(lastCloudProps).toEqual(expect.objectContaining({ speed: 0.05 }));
   });
 });

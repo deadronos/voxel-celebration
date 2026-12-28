@@ -1,59 +1,201 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Hud } from './components/Hud';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { usePrefersReducedMotion } from './hooks/usePrefersReducedMotion';
+import { soundEngine } from './utils/soundEngine';
+import {
+  DEFAULT_GREETING,
+  MAX_GREETING_LENGTH,
+  generateRandomSeed,
+  getGreetingFromSearch,
+  getSeedFromSearch,
+  sanitizeGreeting,
+  updateUrlParams,
+} from './utils/urlParams';
 
 const SceneCanvas = lazy(() => import('./SceneCanvas'));
 
-export const DEFAULT_GREETING = 'Happy New Year';
-export const MAX_GREETING_LENGTH = 80;
+export { DEFAULT_GREETING, MAX_GREETING_LENGTH, getGreetingFromSearch, sanitizeGreeting };
 
-export function sanitizeGreeting(rawGreeting: string | null): string {
-  if (typeof rawGreeting !== 'string') {
-    return DEFAULT_GREETING;
+function getInitialSeed(): number {
+  if (typeof window === 'undefined') {
+    return 1;
   }
-
-  const trimmedGreeting = rawGreeting.trim();
-
-  if (!trimmedGreeting) {
-    return DEFAULT_GREETING;
-  }
-
-  const normalizedGreeting = trimmedGreeting
-    .replace(/^['"]+|['"]+$/g, '')
-    .replace(/[\u0000-\u001F\u007F]/g, '')
-    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '')
-    .replace(/[<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, MAX_GREETING_LENGTH)
-    .trim();
-
-  return normalizedGreeting || DEFAULT_GREETING;
+  return getSeedFromSearch(window.location.search);
 }
 
-export function getGreetingFromSearch(search: string): string {
-  const searchParams = new URLSearchParams(search);
-  return sanitizeGreeting(searchParams.get('greeting'));
+function getInitialGreeting(): string {
+  if (typeof window === 'undefined') {
+    return DEFAULT_GREETING;
+  }
+  return getGreetingFromSearch(window.location.search);
+}
+
+function getInitialHudExpanded(): boolean {
+  if (typeof window === 'undefined') {
+    return true;
+  }
+  return window.innerWidth >= 640;
 }
 
 function App() {
-  const greeting =
-    typeof window === 'undefined'
-      ? DEFAULT_GREETING
-      : getGreetingFromSearch(window.location.search);
+  const prefersReducedMotion = usePrefersReducedMotion();
+
+  const [seed, setSeed] = useState<number>(getInitialSeed);
+  const [greeting, setGreeting] = useState<string>(getInitialGreeting);
+  const [draftGreeting, setDraftGreeting] = useState<string>(greeting);
+  const [muted, setMuted] = useState<boolean>(true);
+  const [autoRotateOverride, setAutoRotateOverride] = useState<boolean | null>(null);
+  const [shareOpen, setShareOpen] = useState<boolean>(false);
+  const [hudExpanded, setHudExpanded] = useState<boolean>(getInitialHudExpanded);
+  const [hasInteracted, setHasInteracted] = useState<boolean>(false);
+  const [announcement, setAnnouncement] = useState<{ message: string; id: number }>({
+    message: '',
+    id: 0,
+  });
+  const [launchSignal, setLaunchSignal] = useState<number>(0);
+  const [finaleSignal, setFinaleSignal] = useState<number>(0);
+  const [cameraResetSignal, setCameraResetSignal] = useState<number>(0);
+
+  const autoRotate = autoRotateOverride ?? !prefersReducedMotion;
+  const displayedGreeting = shareOpen ? sanitizeGreeting(draftGreeting) : greeting;
+
+  const announce = useCallback((message: string) => {
+    setAnnouncement((prev) => ({ message, id: prev.id + 1 }));
+  }, []);
+
+  useEffect(() => {
+    soundEngine.setMuted(muted);
+  }, [muted]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.dispose();
+    };
+  }, []);
+
+  const handleFirstInteract = useCallback(() => {
+    setHasInteracted(true);
+  }, []);
+
+  const handleLaunch = useCallback(() => {
+    setLaunchSignal((s) => s + 1);
+    setHasInteracted(true);
+    announce('Launched firework');
+  }, [announce]);
+
+  const handleFinale = useCallback(() => {
+    setFinaleSignal((s) => s + 1);
+    setHasInteracted(true);
+    announce('Launching grand finale');
+  }, [announce]);
+
+  const handleResetCamera = useCallback(() => {
+    setCameraResetSignal((s) => s + 1);
+    announce('Camera reset to default view');
+  }, [announce]);
+
+  const handleNewVillage = useCallback(() => {
+    const nextSeed = generateRandomSeed();
+    setSeed(nextSeed);
+    updateUrlParams({ seed: nextSeed, defaultGreeting: DEFAULT_GREETING });
+    announce(`Generated new village seed ${nextSeed}`);
+  }, [announce]);
+
+  const handleToggleMute = useCallback(() => {
+    const next = !muted;
+    soundEngine.setMuted(next);
+    setMuted(next);
+    announce(next ? 'Audio muted' : 'Audio unmuted');
+  }, [announce, muted]);
+
+  const handleToggleAutoRotate = useCallback(() => {
+    const next = !autoRotate;
+    setAutoRotateOverride(next);
+    announce(next ? 'Auto-rotate enabled' : 'Auto-rotate paused');
+  }, [announce, autoRotate]);
+
+  const handleToggleHud = useCallback(() => {
+    const next = !hudExpanded;
+    setHudExpanded(next);
+    announce(next ? 'Controls expanded' : 'Controls collapsed');
+  }, [announce, hudExpanded]);
+
+  const handleCommitGreeting = useCallback(() => {
+    const sanitized = sanitizeGreeting(draftGreeting);
+    setGreeting(sanitized);
+    setDraftGreeting(sanitized);
+    updateUrlParams({ greeting: sanitized, defaultGreeting: DEFAULT_GREETING });
+  }, [draftGreeting]);
+
+  const handleResetGreeting = useCallback(() => {
+    setGreeting(DEFAULT_GREETING);
+    setDraftGreeting(DEFAULT_GREETING);
+    updateUrlParams({ greeting: DEFAULT_GREETING, defaultGreeting: DEFAULT_GREETING });
+    announce('Greeting reset to default');
+  }, [announce]);
+
+  const handleToggleShare = useCallback(() => {
+    if (shareOpen) {
+      const sanitized = sanitizeGreeting(draftGreeting);
+      setGreeting(sanitized);
+      setDraftGreeting(sanitized);
+      updateUrlParams({ greeting: sanitized, defaultGreeting: DEFAULT_GREETING });
+      setShareOpen(false);
+    } else {
+      setShareOpen(true);
+    }
+  }, [draftGreeting, shareOpen]);
+
+  const handleCloseShare = useCallback(() => {
+    const sanitized = sanitizeGreeting(draftGreeting);
+    setGreeting(sanitized);
+    setDraftGreeting(sanitized);
+    updateUrlParams({ greeting: sanitized, defaultGreeting: DEFAULT_GREETING });
+    setShareOpen(false);
+  }, [draftGreeting]);
+
+  useKeyboardShortcuts({
+    onLaunch: handleLaunch,
+    onFinale: handleFinale,
+    onResetCamera: handleResetCamera,
+    onNewVillage: handleNewVillage,
+    onToggleMute: handleToggleMute,
+    onToggleHud: handleToggleHud,
+    onCloseShare: handleCloseShare,
+    shareOpen,
+  });
 
   return (
     <div className="w-full h-full relative">
       <div className="absolute top-5 left-0 right-0 z-10 text-center pointer-events-none">
-        <h1 className="text-4xl md:text-6xl font-bold text-white tracking-widest uppercase drop-shadow-[0_2px_14px_rgba(5,5,16,0.95)] font-sans">
-          {greeting}
-        </h1>
-        <p className="text-blue-200 mt-2 text-sm tracking-wider opacity-90 drop-shadow-[0_1px_8px_rgba(5,5,16,0.95)]">
-          Voxel Celebration
-        </p>
+        <div className="max-w-3xl mx-auto px-4">
+          <h1 className="text-[clamp(1.65rem,5vw,3.75rem)] leading-tight line-clamp-2 break-words font-bold text-white tracking-widest uppercase drop-shadow-[0_2px_14px_rgba(5,5,16,0.95)] font-sans">
+            {displayedGreeting}
+          </h1>
+          <p className="text-blue-200 mt-2 text-sm tracking-wider opacity-90 drop-shadow-[0_1px_8px_rgba(5,5,16,0.95)]">
+            Voxel Celebration
+          </p>
+        </div>
+      </div>
+
+      <p className="sr-only">
+        Keyboard shortcuts: Space to launch a firework, F for grand finale, R to reset camera, N for
+        new village, M to toggle audio, H or question mark to toggle controls, Escape to close
+        dialog.
+      </p>
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        <span key={announcement.id}>{announcement.message}</span>
       </div>
 
       <Suspense
         fallback={
-          <div className="w-full h-full relative overflow-hidden bg-gradient-to-b from-[#050510] via-[#0b0026] to-[#0f1730]">
+          <div
+            role="status"
+            aria-live="polite"
+            className="w-full h-full relative overflow-hidden bg-gradient-to-b from-[#050510] via-[#0b0026] to-[#0f1730]"
+          >
             <div className="absolute inset-0 opacity-60 [background:radial-gradient(circle_at_50%_20%,rgba(90,120,255,0.25),transparent_55%)]" />
             <div className="absolute bottom-0 left-0 right-0 h-1/3 bg-[#0f1528]" />
             <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-[#0a0d17] to-transparent" />
@@ -63,8 +205,41 @@ function App() {
           </div>
         }
       >
-        <SceneCanvas />
+        <SceneCanvas
+          seed={seed}
+          autoRotate={autoRotate}
+          reducedMotion={prefersReducedMotion}
+          cameraResetSignal={cameraResetSignal}
+          finaleSignal={finaleSignal}
+          launchSignal={launchSignal}
+          onFirstInteract={handleFirstInteract}
+        />
       </Suspense>
+
+      <Hud
+        seed={seed}
+        greeting={greeting}
+        draftGreeting={draftGreeting}
+        defaultGreeting={DEFAULT_GREETING}
+        maxGreetingLength={MAX_GREETING_LENGTH}
+        autoRotate={autoRotate}
+        muted={muted}
+        expanded={hudExpanded}
+        shareOpen={shareOpen}
+        hasInteracted={hasInteracted}
+        reducedMotion={prefersReducedMotion}
+        onDraftGreetingChange={setDraftGreeting}
+        onCommitGreeting={handleCommitGreeting}
+        onResetGreeting={handleResetGreeting}
+        onFinale={handleFinale}
+        onNewVillage={handleNewVillage}
+        onToggleAutoRotate={handleToggleAutoRotate}
+        onResetCamera={handleResetCamera}
+        onToggleMute={handleToggleMute}
+        onToggleExpanded={handleToggleHud}
+        onToggleShare={handleToggleShare}
+        onCloseShare={handleCloseShare}
+      />
     </div>
   );
 }

@@ -12,6 +12,7 @@ interface VoxelModelProps {
   onClick?: (e: ThreeEvent<MouseEvent>) => void;
   onPointerOver?: (e: ThreeEvent<PointerEvent>) => void;
   onPointerOut?: (e: ThreeEvent<PointerEvent>) => void;
+  onPointerUp?: (e: ThreeEvent<PointerEvent>) => void;
 }
 
 export const VoxelModel: FC<VoxelModelProps> = ({
@@ -23,6 +24,7 @@ export const VoxelModel: FC<VoxelModelProps> = ({
   onClick,
   onPointerOver,
   onPointerOut,
+  onPointerUp,
 }) => {
   return (
     <group
@@ -30,6 +32,7 @@ export const VoxelModel: FC<VoxelModelProps> = ({
       onClick={onClick}
       onPointerOver={onPointerOver}
       onPointerOut={onPointerOut}
+      onPointerUp={onPointerUp}
     >
       <InstancedVoxels
         instances={instances}

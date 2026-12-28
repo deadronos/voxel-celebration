@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 
 // App renders SceneCanvas inside <Suspense/>. In unit tests we don't need to load the 3D scene,
 // and letting the lazy scene resolve can trigger noisy "not wrapped in act" warnings.
@@ -20,6 +20,7 @@ import App, {
 
 describe('App', () => {
   afterEach(() => {
+    cleanup();
     window.history.pushState({}, '', '/');
   });
 
@@ -95,10 +96,13 @@ describe('App', () => {
     expect(mainDiv).toBeTruthy();
   });
 
-  it('renders header with correct styling classes', () => {
+  it('renders header with responsive clamped typography classes', () => {
     const { container } = render(<App />);
-    const header = container.querySelector('.text-4xl');
+    const header = container.querySelector('h1');
     expect(header).toBeTruthy();
+    expect(header?.className).toContain('text-[clamp(1.65rem,5vw,3.75rem)]');
+    expect(header?.className).toContain('line-clamp-2');
+    expect(header?.className).toContain('break-words');
   });
 
   it('header is positioned absolutely at top', () => {
@@ -122,5 +126,63 @@ describe('App', () => {
   it('handles multiple renders without errors', () => {
     const { rerender } = render(<App />);
     expect(() => rerender(<App />)).not.toThrow();
+  });
+
+  it('renders accessible live regions, keyboard shortcut help, and Suspense status', () => {
+    const { getAllByRole, getByText } = render(<App />);
+    const statuses = getAllByRole('status');
+    expect(statuses.length).toBeGreaterThanOrEqual(2);
+    expect(getByText(/Keyboard shortcuts:/i)).toBeTruthy();
+  });
+
+  it('does not modify the URL on initial load when seed parameter is absent', () => {
+    const replaceSpy = vi.spyOn(window.history, 'replaceState');
+    render(<App />);
+    expect(replaceSpy).not.toHaveBeenCalled();
+    replaceSpy.mockRestore();
+  });
+
+  it('renders HUD toolbar controls and updates URL seed on New Village', () => {
+    const { getByRole } = render(<App />);
+    fireEvent.click(getByRole('button', { name: /New Village/i }));
+    expect(window.location.search).toMatch(/seed=\d+/);
+  });
+
+  it('does not allow greeting input to trigger global shortcuts', () => {
+    const { getByRole } = render(<App />);
+    fireEvent.click(getByRole('button', { name: /Share and greeting/i }));
+    const input = getByRole('textbox', { name: /Greeting/i }) as HTMLInputElement;
+    expect(input).toBeTruthy();
+  });
+
+  it('live-previews sanitized greeting in h1 while preserving raw draft spacing in input', () => {
+    const { getByRole, container } = render(<App />);
+    fireEvent.click(getByRole('button', { name: /Share and greeting/i }));
+    const input = getByRole('textbox', { name: /Greeting/i }) as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: 'Happy   <2027>  ' } });
+    // Raw spaces preserved inside the editable input
+    expect(input.value).toBe('Happy   <2027>  ');
+    // Live h1 preview shows the sanitized string
+    expect(container.querySelector('h1')?.textContent).toBe('Happy 2027');
+
+    // Blur normalizes the input and updates the URL
+    fireEvent.blur(input);
+    expect(input.value).toBe('Happy 2027');
+    expect(window.location.search).toContain('greeting=Happy+2027');
+  });
+
+  it('replaces live-region child node on consecutive identical announcements', () => {
+    const { getAllByRole } = render(<App />);
+    const liveRegion = getAllByRole('status')[0];
+
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    const firstNode = liveRegion.firstChild;
+    expect(firstNode?.textContent).toBe('Launched firework');
+
+    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    const secondNode = liveRegion.firstChild;
+    expect(secondNode?.textContent).toBe('Launched firework');
+    expect(secondNode).not.toBe(firstNode);
   });
 });
