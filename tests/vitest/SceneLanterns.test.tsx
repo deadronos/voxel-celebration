@@ -29,4 +29,8 @@ describe('SceneLanterns', () => {
     expect(unique).toHaveLength(8);
     expect(unique).toEqual(expected);
   });
+
+  it('starts every lantern cleanly above cottage roofs (y >= 9)', () => {
+    expect(SKY_LANTERNS.every(([, y]) => y >= 9)).toBe(true);
+  });
 });

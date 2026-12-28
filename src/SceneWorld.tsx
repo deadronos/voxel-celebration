@@ -7,7 +7,7 @@ import House from './components/House';
 import { ChimneySmoke } from './components/ChimneySmoke';
 import { LaunchPad } from './components/LaunchPad';
 import { WORLD_OFFSET_Y } from './constants';
-import { generateVillageLayout } from './utils/villageLayout';
+import { computeVillageKeyLightPositions, generateVillageLayout } from './utils/villageLayout';
 import type { AddRocketOptions } from './utils/rocketStore';
 
 type SceneWorldProps = {
@@ -28,6 +28,8 @@ function SceneWorldComponent({
     return generateVillageLayout(chosenSeed);
   }, [seed]);
 
+  const keyLightPositions = useMemo(() => computeVillageKeyLightPositions(layout), [layout]);
+
   useEffect(() => {
     onWorldReady?.();
   }, [layout, onWorldReady]);
@@ -47,7 +49,7 @@ function SceneWorldComponent({
     <group position={[0, WORLD_OFFSET_Y, 0]}>
       {/* Curated warm village key lights (replaces per-instance pointLights for shader performance) */}
       <pointLight
-        position={[layout.squareCenter[0], 4.5, layout.squareCenter[1]]}
+        position={keyLightPositions[0]}
         intensity={6.5}
         distance={24}
         decay={2}
@@ -55,7 +57,7 @@ function SceneWorldComponent({
         castShadow={false}
       />
       <pointLight
-        position={[-8.5, 4.0, -5.5]}
+        position={keyLightPositions[1]}
         intensity={4.5}
         distance={20}
         decay={2}
@@ -63,7 +65,7 @@ function SceneWorldComponent({
         castShadow={false}
       />
       <pointLight
-        position={[8.5, 4.0, -5.5]}
+        position={keyLightPositions[2]}
         intensity={4.5}
         distance={20}
         decay={2}

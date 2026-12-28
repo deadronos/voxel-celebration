@@ -1,7 +1,14 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { SkyLantern, computeLanternScale } from '@/components/SkyLantern';
+import {
+  SkyLantern,
+  MIN_Y,
+  FADE_IN_END_Y,
+  FADE_OUT_START_Y,
+  MAX_Y,
+  computeLanternScale,
+} from '@/components/SkyLantern';
 import { MAX_FRAME_DELTA } from '@/constants';
 import type { Group } from 'three';
 
@@ -21,7 +28,7 @@ describe('SkyLantern', () => {
       .mockReturnValueOnce(0) // randomOffset
       .mockReturnValueOnce(0); // speed (0.5)
 
-    const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 5, 0]} />);
+    const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 12, 0]} />);
     const groupNode = renderer.scene.findByType('Group');
     const pointLights = renderer.scene.findAllByType('PointLight');
     const group = groupNode.instance as unknown as Group;
@@ -55,16 +62,22 @@ describe('SkyLantern', () => {
       await renderer.advanceFrames(1, 1);
     });
 
-    // After reset, y should be near -5 and scale faded to 0
-    expect(group.position.y).toBeLessThan(0);
+    // After reset, y should be MIN_Y (7) and scale faded to 0
+    expect(group.position.y).toBe(MIN_Y);
+    expect(group.position.y).toBe(7);
     expect(group.scale.x).toBe(0);
     await renderer.unmount();
   });
 
   it('computes smooth scale fade-in and fade-out near vertical bounds', () => {
-    expect(computeLanternScale(-5)).toBe(0);
-    expect(computeLanternScale(-2.5)).toBeCloseTo(0.5, 5);
-    expect(computeLanternScale(0)).toBe(1);
+    expect(MIN_Y).toBe(7);
+    expect(FADE_IN_END_Y).toBe(10);
+    expect(FADE_OUT_START_Y).toBe(34);
+    expect(MAX_Y).toBe(40);
+    expect(computeLanternScale(0)).toBe(0);
+    expect(computeLanternScale(7)).toBe(0);
+    expect(computeLanternScale(8.5)).toBeCloseTo(0.5, 5);
+    expect(computeLanternScale(10)).toBe(1);
     expect(computeLanternScale(15)).toBe(1);
     expect(computeLanternScale(34)).toBe(1);
     expect(computeLanternScale(37)).toBeCloseTo(0.5, 5);

@@ -14,6 +14,7 @@ import {
   LAKE_CENTER_X,
   LAKE_CENTER_Z,
   getLakeDistance,
+  getTerrainEdgeRadius,
   getTerrainHeight,
   isInsideLake,
   isOnLakeShore,
@@ -22,6 +23,39 @@ import {
 import { DEFAULT_VILLAGE_LAYOUT, type VillageLayout } from './villageLayout';
 
 const INV_VOXEL = Math.round(1 / VOXEL_SIZE); // 4 voxels per world unit
+
+const RIM_TWILIGHT_COLOR = '#070a1c';
+
+function smoothstepRange(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function blendHex(hexA: string, hexB: string, t: number): string {
+  const a = parseInt(hexA.slice(1), 16);
+  const b = parseInt(hexB.slice(1), 16);
+  const ar = (a >> 16) & 255;
+  const ag = (a >> 8) & 255;
+  const ab = a & 255;
+  const br = (b >> 16) & 255;
+  const bg = (b >> 8) & 255;
+  const bb = b & 255;
+  const mix = (x: number, y: number) => Math.max(0, Math.min(255, Math.round(x + (y - x) * t)));
+  return (
+    '#' +
+    mix(ar, br).toString(16).padStart(2, '0') +
+    mix(ag, bg).toString(16).padStart(2, '0') +
+    mix(ab, bb).toString(16).padStart(2, '0')
+  );
+}
+
+const LANTERN_LAYER_SHADE: Readonly<Record<number, number>> = {
+  [-2]: 0.98,
+  [-1]: 0.86,
+  0: 0.72,
+  1: 0.56,
+  2: 0.42,
+};
 
 function toGrid(worldVal: number): number {
   return Math.round(worldVal * INV_VOXEL);
@@ -207,10 +241,8 @@ export function buildHouseVoxels({
     grid.set(dx, doorH + 1, hd + 1, COLORS.woodDark);
     grid.set(dx, doorH + 2, hd + 1, COLORS.roof);
     grid.set(dx, doorH + 2, hd + 2, COLORS.woodDark);
-    if (rng() > 0.15) {
-      grid.set(dx, doorH + 3, hd + 1, jitterColor(COLORS.snow, 0.03, rng));
-      grid.set(dx, doorH + 3, hd + 2, jitterColor(COLORS.snow, 0.03, rng));
-    }
+    grid.set(dx, doorH + 3, hd + 1, jitterColor(COLORS.snow, 0.03, rng));
+    grid.set(dx, doorH + 3, hd + 2, jitterColor(COLORS.snow, 0.03, rng));
   }
   // Support posts and stone front steps
   for (let y = 0; y <= doorH + 1; y++) {
@@ -244,27 +276,28 @@ export function buildHouseVoxels({
       // Sloped roof tiles (both sides meet cleanly at ridge)
       if (rx === 0) {
         grid.set(0, y, z, COLORS.roofTrim);
-        if (rng() > 0.15) {
-          grid.set(0, y + 1, z, jitterColor(pick(COLORS.snowPalette, rng), 0.03, rng));
-        }
+        grid.set(0, y + 1, z, jitterColor(pick(COLORS.snowPalette, rng), 0.03, rng));
       } else {
         grid.set(-rx, y, z, isOverhangEnd ? shadeColor(COLORS.roofTrim, 1.08) : roofColor);
         grid.set(rx, y, z, isOverhangEnd ? shadeColor(COLORS.roofTrim, 1.08) : roofColor);
 
-        // Rich fuller snow blanket on top of roof steps
-        const snowChance = step === 0 ? 0.96 : 0.9;
-        if (rng() < snowChance) {
-          const snowCol = jitterColor(pick(COLORS.snowPalette, rng), 0.03, rng);
-          grid.set(-rx, y + 1, z, snowCol);
-          if (step === 0 && rng() > 0.6) {
-            grid.set(-rx, y - 1, z, '#cbe9f8'); // Tiny icicle
-          }
-        }
-        if (rng() < snowChance) {
-          const snowCol = jitterColor(pick(COLORS.snowPalette, rng), 0.03, rng);
-          grid.set(rx, y + 1, z, snowCol);
-          if (step === 0 && rng() > 0.6) {
-            grid.set(rx, y - 1, z, '#cbe9f8');
+        // Coherent fbm2D snowdrift blanket per roof slope: eaves & ridge always blanketed
+        for (const side of [-1, 1] as const) {
+          const sx = side * rx;
+          const hasSnow =
+            step <= 1 ||
+            fbm2D(
+              z * 0.22 + side * 7.3,
+              step * 0.28 + seed * 0.13,
+              2,
+              seed + (side < 0 ? 11 : 37)
+            ) > 0.34;
+          if (hasSnow) {
+            const snowCol = jitterColor(pick(COLORS.snowPalette, rng), 0.03, rng);
+            grid.set(sx, y + 1, z, snowCol);
+            if (step === 0 && hash2D(z, side, seed + 19) > 0.6) {
+              grid.set(sx, y - 1, z, '#cbe9f8'); // Tiny icicle
+            }
           }
         }
       }
@@ -609,8 +642,7 @@ export function buildLaunchPadVoxels(hovered: boolean): VoxelBuildResult {
  */
 export function buildSkyLanternVoxels(baseColor: string): VoxelBuildResult {
   const grid = new VoxelGrid();
-  const scale = 0.16;
-  const upperColor = shadeColor(baseColor, 1.08);
+  const scale = 0.115;
   const rimColor = '#5b3a29';
 
   // Tapered bottom bamboo ring
@@ -624,19 +656,20 @@ export function buildSkyLanternVoxels(baseColor: string): VoxelBuildResult {
   // Bright flame core inside bottom opening
   grid.set(0, -2, 0, '#fff4b8', true);
 
-  // Bulging translucent-looking paper body (hollow shell with glowing voxels)
+  // Bulging translucent-looking paper body framed by full-height cardinal bamboo ribs
   for (let y = -2; y <= 2; y++) {
     const r = y === -2 || y === 2 ? 1 : 2;
+    const layerColor = shadeColor(baseColor, LANTERN_LAYER_SHADE[y] ?? 0.72);
     for (let x = -r; x <= r; x++) {
       for (let z = -r; z <= r; z++) {
         const edge = Math.abs(x) === r || Math.abs(z) === r;
         if (!edge) continue;
         if (r === 2 && Math.abs(x) === 2 && Math.abs(z) === 2) continue;
-        const isRib = (x === 0 || z === 0) && Math.abs(y) === 2;
+        const isRib = x === 0 || z === 0;
         if (isRib) {
           grid.set(x, y, z, rimColor);
         } else {
-          grid.set(x, y, z, y >= 1 ? upperColor : baseColor, true);
+          grid.set(x, y, z, layerColor, true);
         }
       }
     }
@@ -664,21 +697,26 @@ export function buildGroundVoxels(
   layout: VillageLayout = DEFAULT_VILLAGE_LAYOUT
 ): VoxelBuildResult {
   const grid = new VoxelGrid();
-  const halfExtent = 24;
+  const halfExtent = 26;
   const invStep = Math.round(1 / TERRAIN_STEP); // 2 cells per world unit
 
   for (let ix = -halfExtent * invStep; ix <= halfExtent * invStep; ix++) {
     for (let iz = -halfExtent * invStep; iz <= halfExtent * invStep; iz++) {
       const wx = ix * TERRAIN_STEP;
       const wz = iz * TERRAIN_STEP;
+      const r = Math.hypot(wx, wz);
+      const edgeR = getTerrainEdgeRadius(wx, wz);
+      if (r > edgeR) continue;
 
       const surfaceY = getTerrainHeight(wx, wz, layout);
       const topIy = Math.round(surfaceY / VOXEL_SIZE);
 
       let color: string;
       const n = hash2D(ix, iz, 557);
+      const insideLake = isInsideLake(wx, wz);
+      const rimT = smoothstepRange(edgeR - 4.5, edgeR, r);
 
-      if (isInsideLake(wx, wz)) {
+      if (insideLake) {
         // Dark teal-navy frozen basin bed underneath the reflective ice plane
         color = shadeColor(COLORS.lakeBed, 0.88 + n * 0.28);
       } else if (isOnVillagePath(wx, wz, layout)) {
@@ -702,22 +740,36 @@ export function buildGroundVoxels(
         color = shadeColor(COLORS.snowPalette[snowIdx], elevShade);
       }
 
+      if (!insideLake && rimT > 0) {
+        color = blendHex(color, RIM_TWILIGHT_COLOR, rimT);
+      }
+
       grid.set(ix, topIy, iz, color);
 
-      // Fill skirts down a few steps so height transitions look solid (never floating tiles)
-      const neighborHeights = [
-        getTerrainHeight(wx + TERRAIN_STEP, wz, layout),
-        getTerrainHeight(wx - TERRAIN_STEP, wz, layout),
-        getTerrainHeight(wx, wz + TERRAIN_STEP, layout),
-        getTerrainHeight(wx, wz - TERRAIN_STEP, layout),
+      // Fill skirts down a few steps so height transitions look solid (skipping probes outside rim)
+      const neighborCoords: ReadonlyArray<readonly [number, number]> = [
+        [wx + TERRAIN_STEP, wz],
+        [wx - TERRAIN_STEP, wz],
+        [wx, wz + TERRAIN_STEP],
+        [wx, wz - TERRAIN_STEP],
       ];
-      const minNeighbor = Math.min(...neighborHeights);
+      let minNeighbor = surfaceY;
+      for (let i = 0; i < neighborCoords.length; i++) {
+        const [nx, nz] = neighborCoords[i];
+        if (Math.hypot(nx, nz) > getTerrainEdgeRadius(nx, nz)) continue;
+        const nh = getTerrainHeight(nx, nz, layout);
+        if (nh < minNeighbor) minNeighbor = nh;
+      }
       const minIy = Math.round(minNeighbor / VOXEL_SIZE);
 
       if (minIy < topIy) {
         const skirtBase = isOnLakeShore(wx, wz) ? COLORS.shorelinePalette[0] : COLORS.snowShadow;
         for (let sy = minIy; sy < topIy; sy++) {
-          grid.set(ix, sy, iz, shadeColor(skirtBase, 0.9 + (sy - minIy) * 0.03));
+          let skirtCol = shadeColor(skirtBase, 0.9 + (sy - minIy) * 0.03);
+          if (!insideLake && rimT > 0) {
+            skirtCol = blendHex(skirtCol, RIM_TWILIGHT_COLOR, rimT);
+          }
+          grid.set(ix, sy, iz, skirtCol);
         }
       }
     }

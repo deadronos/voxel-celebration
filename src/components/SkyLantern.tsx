@@ -11,10 +11,10 @@ interface SkyLanternProps {
   color?: string;
 }
 
-const MIN_Y = -5;
-const FADE_IN_END_Y = 0;
-const FADE_OUT_START_Y = 34;
-const MAX_Y = 40;
+export const MIN_Y = 7;
+export const FADE_IN_END_Y = 10;
+export const FADE_OUT_START_Y = 34;
+export const MAX_Y = 40;
 
 export function computeLanternScale(y: number): number {
   if (y < FADE_IN_END_Y) {

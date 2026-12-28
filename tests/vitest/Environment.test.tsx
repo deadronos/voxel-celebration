@@ -62,6 +62,7 @@ vi.mock('@/utils/threeCache', () => ({
 import {
   Tree,
   StreetLight,
+  STREET_LAMP_MATERIAL_OPTIONS,
   Ground,
   Bush,
   VillageDetails,
@@ -105,9 +106,13 @@ describe('StreetLight', () => {
     expect(counts[0]).toBeGreaterThan(20);
     expect(counts[1]).toBeGreaterThanOrEqual(3);
 
-    expect(getVoxelMaterialSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ emissive: '#fffacd', emissiveIntensity: 0.8 })
-    );
+    expect(getVoxelMaterialSpy).toHaveBeenCalledWith(STREET_LAMP_MATERIAL_OPTIONS);
+    expect(STREET_LAMP_MATERIAL_OPTIONS).toEqual({
+      color: '#000000',
+      emissive: '#ffeb99',
+      emissiveIntensity: 1.65,
+      toneMapped: false,
+    });
   });
 
   it('renders with memoization (displayName is set)', () => {
@@ -180,9 +185,7 @@ describe('StaticVillageProps', () => {
     expect(lampCall.receiveShadow).toBe(false);
 
     expect(getFireworksParticleMaterialSpy).toHaveBeenCalledTimes(1);
-    expect(getVoxelMaterialSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ emissive: '#fffacd', emissiveIntensity: 0.8 })
-    );
+    expect(getVoxelMaterialSpy).toHaveBeenCalledWith(STREET_LAMP_MATERIAL_OPTIONS);
   });
 
   it('renders with memoization (displayName is set)', () => {

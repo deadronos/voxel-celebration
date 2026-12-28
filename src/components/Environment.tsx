@@ -45,13 +45,20 @@ const TreeComponent: FC<{
 export const Tree = memo(TreeComponent);
 Tree.displayName = 'Tree';
 
+export const STREET_LAMP_MATERIAL_OPTIONS = {
+  color: '#000000',
+  emissive: '#ffeb99',
+  emissiveIntensity: 1.65,
+  toneMapped: false,
+} as const;
+
 const StreetLightComponent: FC<{ position: readonly [number, number, number] }> = ({
   position,
 }) => {
   const { solid, emissive } = useMemo(() => buildStreetLightVoxels(), []);
 
   // Warm lantern glow for Bloom
-  const fixtureMaterial = getVoxelMaterial({ emissive: '#fffacd', emissiveIntensity: 0.8 });
+  const fixtureMaterial = useMemo(() => getVoxelMaterial(STREET_LAMP_MATERIAL_OPTIONS), []);
 
   return (
     <VoxelModel position={position} instances={solid}>
@@ -119,10 +126,7 @@ const StaticVillagePropsComponent: FC<{ layout?: VillageLayout }> = ({
   );
 
   const glowMaterial = useMemo(() => getFireworksParticleMaterial(), []);
-  const lampMaterial = useMemo(
-    () => getVoxelMaterial({ emissive: '#fffacd', emissiveIntensity: 0.8 }),
-    []
-  );
+  const lampMaterial = useMemo(() => getVoxelMaterial(STREET_LAMP_MATERIAL_OPTIONS), []);
 
   return (
     <>

@@ -13,8 +13,12 @@ export const LAKE_REFLECT_RESOLUTION = 256;
 
 const IceLakeComponent: FC = () => {
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[LAKE_CENTER_X, LAKE_SURFACE_Y, LAKE_CENTER_Z]}>
-      <planeGeometry args={[28, 18]} />
+    <mesh
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[LAKE_CENTER_X, LAKE_SURFACE_Y, LAKE_CENTER_Z]}
+      scale={[11.2, 6.2, 1]}
+    >
+      <circleGeometry args={[1, 48]} />
       <MeshReflectorMaterial
         blur={[160, 48]}
         resolution={LAKE_REFLECT_RESOLUTION}
