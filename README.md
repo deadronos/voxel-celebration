@@ -28,7 +28,7 @@ The scene features a cozy, fine-grained snowy voxel village (`VOXEL_SIZE = 0.25`
 
 - **UI & 3D**: React 19, TypeScript 6, Three.js (`0.187.x`), `@react-three/fiber`, `@react-three/drei`, `@react-three/postprocessing` (Bloom), Tailwind CSS v4
 - **Build & Dev**: Vite 8
-- **Testing & Quality**: Vitest 5 (30 unit test suites), Playwright (`tests/performance.spec.ts`), ESLint 9, Prettier 3
+- **Testing & Quality**: Vitest 5 (32 unit test suites), Playwright (`tests/performance.spec.ts`), ESLint 9, Prettier 3
 
 ---
 
@@ -85,8 +85,9 @@ voxel-celebration/
 │   │                              # FireworksManager, ChimneySmoke, SkyLantern, AuroraSky,
 │   │                              # Snowfall, InstancedVoxels, VoxelModel, DynamicResScaler,
 │   │                              # SceneInteraction)
-│   └── utils/                     # Pure logic & procedural builders (voxelBuilder, voxelModels,
-│                                  # terrain, villageLayout, fireworks, rocket, rocketStore, threeCache)
+│   └── utils/                     # Pure logic & procedural builders (voxelBuilder, voxelModels
+│                                  # barrel + models/, terrain, villageLayout, fireworks, rocket,
+│                                  # rocketStore, threeCache)
 ├── tests/
 │   ├── vitest/                    # Unit & R3F component test suites
 │   └── performance.spec.ts        # Playwright FPS baseline benchmark
@@ -119,7 +120,7 @@ voxel-celebration/
 2. Create a PR with a clear description and add/update tests in `tests/vitest/`.
 3. Ensure `npm test`, `npm run lint`, `npm run typecheck`, `npm run format:check`, and `npm run build` pass locally before requesting review.
 
-> Note: `.github/workflows/ci.yml` runs `lint`, `format:check`, `typecheck`, and `test` automatically on pull requests and pushes to `main`.
+> Note: `.github/workflows/ci.yml` runs `lint`, `format:check`, `typecheck`, `test`, and `build` automatically on pull requests and pushes to `main`.
 
 4. Update `memory/` for architectural decisions or major milestones.
 

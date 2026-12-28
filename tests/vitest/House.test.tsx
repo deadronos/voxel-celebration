@@ -123,6 +123,7 @@ describe('House', () => {
 
     expect(firstEmissive).toBeDefined();
     expect(secondEmissive).toBeDefined();
+    expect(firstEmissive!.length).toBeGreaterThan(0);
     expect(secondEmissive).toEqual(firstEmissive);
   });
 

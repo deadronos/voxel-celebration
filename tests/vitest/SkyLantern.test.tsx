@@ -141,4 +141,23 @@ describe('SkyLantern', () => {
     expect(groupC.position.y).not.toBeCloseTo(stateA.y, 6);
     await rendererC.unmount();
   });
+
+  it('re-centers drift when the position prop updates', async () => {
+    const renderer = await ReactThreeTestRenderer.create(<SkyLantern position={[0, 12, 0]} />);
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.advanceFrames(1, 0.04);
+    });
+    const group = renderer.scene.findByType('Group').instance as unknown as Group;
+    expect(Math.abs(group.position.x)).toBeLessThan(3);
+
+    await ReactThreeTestRenderer.act(async () => {
+      await renderer.update(<SkyLantern position={[20, 12, -10]} />);
+      await renderer.advanceFrames(1, 0.04);
+    });
+    // Drift amplitude is at most 2.0 (1.5 + 0.5) around the updated [20, 12, -10]
+    expect(Math.abs(group.position.x - 20)).toBeLessThanOrEqual(2.01);
+    expect(Math.abs(group.position.z - -10)).toBeLessThanOrEqual(2.01);
+
+    await renderer.unmount();
+  });
 });

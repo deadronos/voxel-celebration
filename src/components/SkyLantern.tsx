@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, memo, type FC } from 'react';
+import { useMemo, useRef, memo, type FC } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { InstancedVoxels } from './InstancedVoxels';
 import * as THREE from 'three';
@@ -29,17 +29,15 @@ export function computeLanternScale(y: number): number {
 
 const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
   const [x, y, z] = position;
-  const { lanternColor, randomOffset, speed } = useMemo(() => {
+  const { defaultColor, randomOffset, speed } = useMemo(() => {
     const rng = createRng(positionSeed([x, y, z], 41));
-    const derivedColor =
-      color ?? COLORS.lanternPalette[Math.floor(rng() * COLORS.lanternPalette.length)];
+    const derivedColor = COLORS.lanternPalette[Math.floor(rng() * COLORS.lanternPalette.length)];
     const offset = rng() * 100;
     const ascentSpeed = 0.5 + rng() * 0.5;
-    return { lanternColor: derivedColor, randomOffset: offset, speed: ascentSpeed };
-  }, [color, x, y, z]);
+    return { defaultColor: derivedColor, randomOffset: offset, speed: ascentSpeed };
+  }, [x, y, z]);
+  const lanternColor = color ?? defaultColor;
   const groupRef = useRef<THREE.Group>(null);
-  // Store initial X/Z to drift around them
-  const [initialPos] = useState(() => new THREE.Vector3(x, y, z));
 
   const { solid, emissive } = useMemo(() => buildSkyLanternVoxels(lanternColor), [lanternColor]);
   const glowMaterial = useMemo(() => getFireworksParticleMaterial(), []);
@@ -65,8 +63,8 @@ const SkyLanternComponent: FC<SkyLanternProps> = ({ position, color }) => {
     const driftX = Math.sin(time * 0.3) * 1.5 + Math.cos(time * 0.7) * 0.5;
     const driftZ = Math.cos(time * 0.2) * 1.5 + Math.sin(time * 0.5) * 0.5;
 
-    groupRef.current.position.x = initialPos.x + driftX;
-    groupRef.current.position.z = initialPos.z + driftZ;
+    groupRef.current.position.x = x + driftX;
+    groupRef.current.position.z = z + driftZ;
 
     // Better: Sway/Tilt as if caught in wind
     // When moving X, tilt Z. When moving Z, tilt X.

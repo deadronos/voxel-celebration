@@ -60,7 +60,7 @@ describe('DynamicResScaler', () => {
     expect(afterLow).toBeGreaterThanOrEqual(0.5);
   });
 
-  it('increases DPR when FPS is high (up to MAX_DPR)', () => {
+  it('increases DPR when FPS is high (up to MAX_DPR_CEILING)', () => {
     let t = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => t);
 
@@ -211,6 +211,13 @@ describe('DynamicResScaler', () => {
 
     const maxObserved = Math.max(...setDprSpy.mock.calls.map((c) => c[0] as number));
     expect(maxObserved).toBeLessThanOrEqual(1.5);
+  });
+
+  it('reads window.devicePixelRatio dynamically when clamping initial DPR', () => {
+    vi.stubGlobal('devicePixelRatio', 0.75);
+    render(<DynamicResScaler />);
+    expect(setDprSpy).toHaveBeenCalledTimes(1);
+    expect(setDprSpy).toHaveBeenCalledWith(0.75);
   });
 
   it('ignores stalled intervals (e.g. tab switch > 2000ms) without dropping DPR', () => {

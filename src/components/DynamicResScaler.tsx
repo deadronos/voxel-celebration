@@ -20,7 +20,7 @@ function getDeviceMaxDpr(): number {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const roundDpr = (value: number) => Math.round(value * 100) / 100;
 
-const START_DPR = clamp(1.0, MIN_DPR, getDeviceMaxDpr());
+const START_DPR = 1.0;
 const STEP = 0.1;
 
 type DynamicResScalerProps = {
